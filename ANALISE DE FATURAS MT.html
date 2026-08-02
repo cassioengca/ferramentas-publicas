@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analisador de Faturas MT + Projeto de Banco de Capacitores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --ink:#0F1F29; --ink2:#33505F; --muted:#6B8291; --line:#DCE4EA;
+  --bg:#EDF1F4; --surface:#FFFFFF; --surface2:#F7FAFB;
+  --teal:#0E7C86; --indigo:#3F5EA8; --violet:#7A4E9E;
+  --amber:#D8952A; --crimson:#B3243F; --green:#2E7D5B;
+  --r:10px; --sp:18px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg); color:var(--ink); font-family:'Inter',-apple-system,Segoe UI,sans-serif; font-size:14px; line-height:1.45; min-height:100vh}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:'Archivo',sans-serif; margin:0; letter-spacing:-.02em}
+
+.topbar{position:sticky; top:0; z-index:50; background:rgba(255,255,255,.94); backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line); display:flex; align-items:center; gap:14px; padding:10px 22px; flex-wrap:wrap}
+.brand{display:flex; align-items:baseline; gap:9px}
+.brand h1{font-size:15px; font-weight:700; white-space:nowrap}
+.brand span{font-size:10.5px; color:var(--muted); letter-spacing:.08em; text-transform:uppercase}
+.tabs{display:flex; gap:2px; background:var(--surface2); border:1px solid var(--line); border-radius:9px; padding:3px}
+.tabs button{border:0; background:transparent; font:600 12.5px 'Inter'; padding:7px 15px; border-radius:6px; cursor:pointer; color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--ink); color:#fff}
+.spacer{flex:1}
+.btn{font:500 13px 'Inter',sans-serif; border:1px solid var(--line); background:var(--surface); color:var(--ink2);
+  padding:8px 14px; border-radius:8px; cursor:pointer; white-space:nowrap; transition:.15s}
+.btn:hover{border-color:var(--teal); color:var(--teal)}
+.btn.primary{background:var(--teal); border-color:var(--teal); color:#fff}
+.btn.primary:hover{background:#0a656d; color:#fff}
+.btn:focus-visible,.tabs button:focus-visible{outline:2px solid var(--teal); outline-offset:2px}
+.btn[disabled]{opacity:.4; cursor:not-allowed}
+
+main{max-width:1720px; margin:0 auto; padding:20px 22px 60px}
+.stack{display:flex; flex-direction:column; gap:var(--sp)}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:18px}
+.card h2{font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--ink2)}
+.card .sub{font-size:12px; color:var(--muted); margin-top:2px}
+.eyebrow{font:600 10.5px 'Inter'; letter-spacing:.1em; text-transform:uppercase; color:var(--teal); margin-bottom:3px}
+
+#drop{border:1.5px dashed #B9C8D2; background:var(--surface); border-radius:var(--r); padding:44px 24px; text-align:center; transition:.18s; cursor:pointer}
+#drop.over{border-color:var(--teal); background:#F0F8F8}
+#drop h3{font-size:19px; margin-bottom:6px}
+#drop p{color:var(--muted); margin:0 0 16px; font-size:13px}
+
+.meta{display:flex; flex-wrap:wrap; gap:8px}
+.chip{background:var(--surface2); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font-size:12px; color:var(--ink2)}
+.chip b{font-family:'IBM Plex Mono',monospace; color:var(--ink); font-weight:600}
+
+.kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px}
+.kpi{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; position:relative; overflow:hidden}
+.kpi::before{content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--teal)}
+.kpi.warn::before{background:var(--amber)} .kpi.bad::before{background:var(--crimson)} .kpi.good::before{background:var(--green)}
+.kpi .lab{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:500}
+.kpi .val{font-family:'IBM Plex Mono',monospace; font-size:24px; font-weight:600; letter-spacing:-.02em; margin-top:4px; line-height:1.1}
+.kpi .val small{font-size:13px; font-weight:500; color:var(--muted); margin-left:3px}
+.kpi .foot{font-size:11.5px; color:var(--muted); margin-top:5px}
+
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--surface)}
+.seg button{border:0; background:transparent; font:500 12px 'Inter'; padding:7px 13px; cursor:pointer; color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink); color:#fff}
+.toolbar{display:flex; flex-wrap:wrap; gap:14px; align-items:center}
+label.inp{display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--ink2); white-space:nowrap}
+label.inp input,label.inp select{font-family:'IBM Plex Mono',monospace; font-size:12.5px; padding:6px 8px;
+  border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink)}
+label.inp input{width:86px}
+label.inp select{cursor:pointer}
+.fields{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px 16px; margin-top:14px}
+.fld{display:flex; flex-direction:column; gap:5px}
+.fld span{font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:500}
+.fld select,.fld input{font-family:'IBM Plex Mono',monospace; font-size:13px; padding:8px 9px; border:1px solid var(--line);
+  border-radius:7px; background:var(--surface); color:var(--ink); width:100%}
+.fld select:focus,.fld input:focus,label.inp select:focus,label.inp input:focus{outline:2px solid var(--teal); outline-offset:1px; border-color:var(--teal)}
+
+.gauge{position:relative; height:74px; margin-top:14px}
+.gauge .track{position:absolute; left:0; right:0; top:26px; height:16px; border-radius:4px; border:1px solid var(--line);
+  background:linear-gradient(90deg,#F2D8DE 0%,#F2D8DE 60%,#F7E7CC 60%,#F7E7CC 75%,#D9EAE1 75%,#D9EAE1 100%)}
+.gauge .mk{position:absolute; top:14px; bottom:0; width:1px; background:#9FB3BF}
+.gauge .mk span{position:absolute; top:-14px; left:50%; transform:translateX(-50%); font:600 10px 'IBM Plex Mono'; color:var(--ink2); white-space:nowrap}
+.gauge .pt{position:absolute; top:22px; width:9px; height:24px; border-radius:3px; transform:translateX(-50%); border:1.5px solid #fff; box-shadow:0 1px 3px rgba(15,31,41,.25)}
+.gauge .axis{position:absolute; left:0; right:0; top:50px; height:18px}
+.gauge .axis i{position:absolute; transform:translateX(-50%); font:400 10px 'IBM Plex Mono'; color:var(--muted); font-style:normal}
+
+.series{display:flex; flex-wrap:wrap; gap:7px; margin:12px 0 14px}
+.sc{display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); background:var(--surface2); border-radius:20px;
+  padding:5px 12px 5px 8px; font-size:12px; cursor:pointer; color:var(--muted); transition:.15s; user-select:none}
+.sc .dot{width:9px; height:9px; border-radius:50%; background:currentColor; opacity:.35}
+.sc[aria-pressed="true"]{background:var(--surface); color:var(--ink); border-color:#B9C8D2; font-weight:500}
+.sc[aria-pressed="true"] .dot{opacity:1}
+.sc:focus-visible{outline:2px solid var(--teal); outline-offset:2px}
+
+.chartbox{position:relative; height:340px}
+.chartbox.sm{height:250px}
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp)}
+.grid3{display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:var(--sp)}
+@media (max-width:1000px){.grid2{grid-template-columns:1fr}}
+@media print{.grid3{grid-template-columns:1fr 1fr 1fr}}
+
+.tw{overflow:auto; margin-top:12px; border:1px solid var(--line); border-radius:8px}
+table{border-collapse:collapse; width:100%; font-family:'IBM Plex Mono',monospace; font-size:12px}
+th,td{padding:6px 9px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line)}
+th{position:sticky; top:0; background:var(--surface2); font:600 10px 'Inter'; text-transform:uppercase; letter-spacing:.04em;
+  color:var(--ink2); z-index:2; border-bottom:1px solid #C9D6DE; line-height:1.25}
+th.g-cost,td.g-cost{background:#FCFBF6}
+th:first-child,td:first-child{text-align:left; position:sticky; left:0; background:var(--surface); z-index:1}
+th:first-child{z-index:3; background:var(--surface2)}
+tbody tr:hover td{background:#F2F8F9}
+tbody tr.last td{background:#F0F8F8; font-weight:600}
+tfoot td{font-weight:600; background:var(--surface2); border-top:1.5px solid #C9D6DE}
+td[contenteditable]{cursor:text; outline:0}
+td[contenteditable]:focus{background:#FFF7E6; box-shadow:inset 0 0 0 1.5px var(--amber)}
+.tag{font:600 10px 'Inter'; padding:2px 6px; border-radius:4px}
+.t-bad{background:#FBE9EC; color:var(--crimson)} .t-warn{background:#FCF2E0; color:#9A6A15} .t-ok{background:#E4F1EB; color:var(--green)}
+table select{font-family:'IBM Plex Mono',monospace; font-size:12px; padding:3px 5px; border:1px solid var(--line); border-radius:5px; background:var(--surface); color:var(--ink)}
+body[data-cols="tec"] .g-cost{display:none}
+body[data-cols="cus"] .g-tec{display:none}
+
+.alert{border-radius:8px; padding:10px 13px; font-size:12.5px; margin-top:12px; border:1px solid}
+.a-bad{background:#FBE9EC; border-color:#F0C4CC; color:#8C1B31}
+.a-warn{background:#FCF6E9; border-color:#EFDFBE; color:#7A5410}
+.a-ok{background:#EAF3EE; border-color:#CBE2D6; color:#1F5E43}
+.note{font-size:12px; color:var(--muted); line-height:1.6}
+.note b{color:var(--ink2)}
+.note code{font-family:'IBM Plex Mono',monospace; background:var(--surface2); border:1px solid var(--line); border-radius:4px; padding:1px 5px; font-size:11.5px; color:var(--ink)}
+.hidden{display:none !important}
+#err{background:#FBE9EC; border-color:#F0C4CC; color:#8C1B31; font-size:13px}
+.printhead{display:none}
+.pill{display:inline-block; font:600 11px 'IBM Plex Mono'; background:var(--surface2); border:1px solid var(--line); border-radius:5px; padding:3px 8px; color:var(--ink2)}
+
+.fas{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp)}
+@media (max-width:1100px){.fas{grid-template-columns:1fr}}
+.fsvg{width:100%; height:auto; display:block}
+.fsvg text{font-family:'IBM Plex Mono',monospace}
+.leg{display:flex; flex-wrap:wrap; gap:14px; margin-top:10px; font-size:11.5px; color:var(--ink2)}
+.leg i{display:inline-block; width:16px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; font-style:normal}
+.pol{font-family:'IBM Plex Mono',monospace; font-size:12.5px}
+input[type=range]{width:100%; accent-color:var(--teal)}
+@page{size:A4 landscape; margin:9mm}
+@media print{
+  body{background:#fff}
+  .topbar,#drop,#dropWrap,.no-print{display:none !important}
+  main{max-width:none; padding:0}
+  .printhead{display:block; border-bottom:2px solid var(--ink); padding-bottom:7px; margin-bottom:10px}
+  .printhead h1{font-size:15px}
+  .printhead .sub{font-size:10.5px; color:#444; margin-top:3px}
+  .card{border:1px solid #CCC; break-inside:avoid; padding:11px}
+  .kpi{border:1px solid #CCC}
+  .chartbox{height:250px} .chartbox.sm{height:200px}
+  .tw{overflow:visible; border:0}
+  table{font-size:8.6px} th{font-size:8px; position:static} td,th{padding:3px 5px}
+  th:first-child,td:first-child{position:static}
+  tbody tr:hover td{background:transparent}
+  .stack{gap:11px}
+  body[data-print="bom"] #tabAnalise,
+  body[data-print="bom"] main > .printhead,
+  body[data-print="bom"] #tabBanco > .card:not(#bomCard){display:none}
+  body[data-print="ana"] #tabBanco{display:none}
+  body[data-print="proj"] #tabAnalise{display:none}
+}
+</style>
+</head>
+<body data-cols="all">
+
+<header class="topbar no-print">
+  <div class="brand"><h1>Analisador MT</h1><span>Grupo A · Equatorial</span></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabA" aria-selected="true">Análise da fatura</button>
+    <button role="tab" id="tabB" aria-selected="false">Projeto do banco</button>
+    <button role="tab" id="tabC" aria-selected="false">Análise fasorial</button>
+  </div>
+  <div class="spacer"></div>
+  <span id="actA">
+    <button class="btn" id="btnAdd">Carregar fatura</button>
+    <button class="btn" id="btnClear" disabled>Limpar</button>
+    <button class="btn primary" id="btnPrint" disabled>Imprimir análise</button>
+  </span>
+  <span id="actB" class="hidden">
+    <button class="btn" id="btnPrintBanco">Imprimir projeto</button>
+    <button class="btn primary" id="btnPrintBom">Exportar lista de materiais</button>
+  </span>
+  <span id="actC" class="hidden">
+    <button class="btn primary" id="btnPrintFas">Imprimir análise fasorial</button>
+  </span>
+  <input type="file" id="file" accept="application/pdf" multiple hidden>
+</header>
+
+<main>
+<div class="printhead" id="printhead"></div>
+
+<!-- ============================ ABA 1 ============================ -->
+<section id="tabAnalise" class="stack">
+  <div id="dropWrap">
+    <div id="drop">
+      <h3>Solte a fatura em PDF aqui</h3>
+      <p>Leitura automática do histórico dos últimos meses. Carregue várias faturas para estender a série.</p>
+      <button class="btn primary" id="btnPick">Selecionar arquivo</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="err"></div>
+
+  <div class="card hidden" id="metaCard">
+    <h2>Unidade consumidora</h2>
+    <div class="meta" id="meta" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card hidden" id="ctrlCard">
+    <div class="toolbar">
+      <div class="seg" id="segDem" role="group" aria-label="Posto tarifário das demandas">
+        <button data-v="fp" aria-pressed="true">Fora ponta</button>
+        <button data-v="p" aria-pressed="false">Ponta</button>
+        <button data-v="max" aria-pressed="false">Maior do mês</button>
+      </div>
+      <div class="seg" id="segWin" role="group" aria-label="Janela de análise">
+        <button data-v="12" aria-pressed="true">12 meses</button>
+        <button data-v="0" aria-pressed="false">Série completa</button>
+      </div>
+      <label class="inp">FP alvo <input id="fpAlvo" type="number" step="0.01" min="0.8" max="1" value="0.95"></label>
+    </div>
+    <div class="fields">
+      <label class="fld"><span>Tarifa demanda R$/kW</span><input id="tDem" type="number" step="0.000001" value="24.492361"></label>
+      <label class="fld"><span>Tarifa consumo ponta R$/kWh</span><input id="tP" type="number" step="0.000001" value="1.494597"></label>
+      <label class="fld"><span>Tarifa fora ponta R$/kWh</span><input id="tFP" type="number" step="0.000001" value="0.166008"></label>
+      <label class="fld"><span>Tarifa reativo R$/kVArh</span><input id="tRea" type="number" step="0.0001" value="0.3129"></label>
+      <label class="fld"><span>Demanda contratada kW</span><input id="dCont" type="number" step="1" value="610"></label>
+    </div>
+  </div>
+
+  <div class="kpis hidden" id="kpis"></div>
+
+  <div class="card hidden" id="gaugeCard">
+    <h2>Faixa de conformidade do fator de potência</h2>
+    <div class="sub">Cada marcador é um mês. Abaixo de 0,92 há cobrança de excedente reativo.</div>
+    <div class="gauge" id="gauge"></div>
+  </div>
+
+  <div class="card hidden" id="mainCard">
+    <h2>Linha do tempo</h2>
+    <div class="sub">Clique nas variáveis para mostrar ou ocultar cada série.</div>
+    <div class="series" id="series"></div>
+    <div class="chartbox"><canvas id="cMain"></canvas></div>
+  </div>
+
+  <div class="grid3 hidden" id="dualCard">
+    <div class="card">
+      <h2>Fator de potência por mês</h2>
+      <div class="sub">Faixa vermelha: excedente faturado. Verde: acima do alvo.</div>
+      <div class="chartbox sm" style="margin-top:10px"><canvas id="cFp"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Banco alvo por mês</h2>
+      <div class="sub">Potência reativa a compensar em cada mês e o mínimo para sair da multa.</div>
+      <div class="chartbox sm" style="margin-top:10px"><canvas id="cQc"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Composição do custo mensal</h2>
+      <div class="sub">Demanda, consumo nos dois postos e excedente reativo.</div>
+      <div class="chartbox sm" style="margin-top:10px"><canvas id="cCusto"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card hidden" id="tableCard">
+    <div class="toolbar" style="justify-content:space-between">
+      <div>
+        <h2>Memória de cálculo mensal</h2>
+        <div class="sub">As seis colunas de leitura são editáveis — corrija qualquer valor e tudo é recalculado.</div>
+      </div>
+      <div class="seg no-print" id="segCols" role="group" aria-label="Colunas exibidas">
+        <button data-v="all" aria-pressed="true">Tudo</button>
+        <button data-v="tec" aria-pressed="false">Técnico</button>
+        <button data-v="cus" aria-pressed="false">Custos</button>
+      </div>
+    </div>
+    <div class="tw"><table id="tbl"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
+
+  <div class="card hidden" id="noteCard">
+    <h2>Metodologia e premissas</h2>
+    <div class="note" style="margin-top:10px">
+      <p><b>Fator de potência.</b> A fatura não traz o FP medido, apenas a energia reativa excedente (ERE). Pela REN ANEEL 1.000/2021 (FP de referência 0,92), <code>ERE = EEAM × (0,92/ft − 1)</code>. Invertendo: <code>ft = 0,92/(1 + ERE/EEAM)</code>, com EEAM = consumo ativo ponta + fora ponta. O resultado é o <b>FP médio equivalente</b> do mês. Como a apuração real é horária, o FP instantâneo em alguns intervalos é pior. Meses sem excedente aparecem como <b>≥ 0,92</b> e são plotados no limite inferior.</p>
+      <p style="margin-top:8px"><b>Custos.</b> Tarifas com tributos extraídas da fatura de referência e aplicadas a toda a série — não incorporam reajustes anuais, bandeiras, benefício tarifário nem ajustes retroativos. A demanda faturada segue <code>max(contratada, medida)</code>; havendo medição acima de 105% da contratada, a parcela excedente é cobrada em dobro (ultrapassagem). O total é a soma das quatro parcelas e difere do valor final da fatura pelos itens não modelados.</p>
+      <p style="margin-top:8px"><b>Compensação reativa.</b> <code>Q = P × (tanφ₁ − tanφ₂)</code>, com <code>tanφ = √(1−FP²)/FP</code>. O banco em kVAr usa a demanda ativa do mês; a energia em kVArh usa o consumo ativo. Estimativa de pré-projeto: o dimensionamento definitivo exige medição de qualidade de energia por no mínimo 7 dias e análise de distorção harmônica.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ ABA 2 ============================ -->
+<section id="tabBanco" class="stack hidden">
+
+  <div class="card">
+    <div class="eyebrow">Seção 1</div>
+    <h2>Premissas do sistema</h2>
+    <div class="sub">Base elétrica e critérios normativos aplicados a todo o dimensionamento.</div>
+    <div class="fields">
+      <label class="fld"><span>Tensão nominal do barramento</span><select id="bV"></select></label>
+      <label class="fld"><span>Frequência</span><select id="bF"><option value="60">60 Hz</option><option value="50">50 Hz</option></select></label>
+      <label class="fld"><span>Potência reativa alvo (kVAr)</span><input id="bQ" type="number" step="5" value="100"></label>
+      <label class="fld"><span>Fator de dessintonia p</span><select id="bP"></select></label>
+      <label class="fld"><span>Tensão nominal das células</span><select id="bVc"></select></label>
+      <label class="fld"><span>Isolação dos condutores</span><select id="bIso"><option value="EPR">EPR/XLPE 90 °C</option><option value="PVC">PVC 70 °C</option></select></label>
+      <label class="fld"><span>Método de instalação</span><select id="bMet"><option value="B1">B1 — eletroduto/canaleta</option><option value="C" selected>C — sobre perfilado/parede</option></select></label>
+      <label class="fld"><span>Temperatura interna do painel</span><select id="bT"></select></label>
+      <label class="fld"><span>Circuitos agrupados</span><select id="bAgr"></select></label>
+      <label class="fld"><span>Fator condutor (IEC 60831)</span><select id="bKc"><option value="1.35">1,35</option><option value="1.43" selected>1,43 — 1,30 × 1,10</option><option value="1.5">1,50</option></select></label>
+      <label class="fld"><span>Fator disjuntor / contator</span><select id="bKd"><option value="1.35">1,35</option><option value="1.43">1,43</option><option value="1.5" selected>1,50</option><option value="1.6">1,60</option></select></label>
+      <label class="fld"><span>Comprimento médio de cabo por canal (m)</span><input id="bLc" type="number" step="0.5" value="2.5"></label>
+      <label class="fld"><span>Comprimento do barramento (m)</span><input id="bLb" type="number" step="0.1" value="1.2"></label>
+    </div>
+    <div id="bAlerts"></div>
+  </div>
+
+  <div class="card">
+    <div class="eyebrow">Seção 2</div>
+    <h2>Configuração dos canais</h2>
+    <div class="sub">Até 12 canais. A capacidade de cada célula define condutor, disjuntor, contator e reator.</div>
+    <div class="toolbar" style="margin-top:12px">
+      <label class="inp">Nº de canais <select id="bN"></select></label>
+      <label class="inp">Fusível por unidade <select id="bFusUn"><option value="s" selected>Sim — gL/gG de catálogo</option><option value="n">Não</option></select></label>
+      <button class="btn" id="btnDistrib">Distribuir automaticamente</button>
+      <span class="pill" id="bResumoCh">—</span>
+    </div>
+    <div class="tw"><table id="tblCh"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="eyebrow">Seção 3</div>
+      <h2>Proteção geral do banco</h2>
+      <div class="sub">Fusível retardado NH gG ou disjuntor caixa moldada com unidade LSI.</div>
+      <div class="fields">
+        <label class="fld"><span>Dispositivo</span><select id="bProt"><option value="lsi">Disjuntor caixa moldada LSI</option><option value="nh">Fusível NH retardado gG + base</option></select></label>
+        <label class="fld"><span>Fator sobre a corrente total</span><select id="bKg"><option value="1.35">1,35</option><option value="1.43" selected>1,43</option><option value="1.5">1,50</option><option value="1.6">1,60</option></select></label>
+      </div>
+      <div id="bProtOut" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <div class="eyebrow">Seção 4</div>
+      <h2>Barramento principal de cobre</h2>
+      <div class="sub">Barra chata nua, disposição horizontal, convecção natural.</div>
+      <div class="fields">
+        <label class="fld"><span>Barras por fase</span><select id="bNb"><option value="1" selected>1</option><option value="2">2</option></select></label>
+        <label class="fld"><span>Fator de confinamento no painel</span><select id="bFc"><option value="1">1,00 — ao ar livre</option><option value="0.85" selected>0,85 — painel ventilado</option><option value="0.7">0,70 — painel fechado</option></select></label>
+      </div>
+      <div id="bBarOut" style="margin-top:6px"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="eyebrow">Seção 5</div>
+    <h2>Banco de reatores de dessintonia</h2>
+    <div class="sub">Um reator dedicado por estágio. A sintonia do conjunto deve ficar abaixo da menor harmônica presente na rede.</div>
+    <div class="fields">
+      <label class="fld"><span>Espectro harmônico dominante</span><select id="bHarm"></select></label>
+      <label class="fld"><span>Ligação dos capacitores</span><select id="bLig"><option value="D" selected>Triângulo</option><option value="Y">Estrela</option></select></label>
+      <label class="fld"><span>Potência do transformador (kVA)</span><input id="bStr" type="number" step="25" value="750"></label>
+      <label class="fld"><span>Impedância do transformador (%)</span><input id="bZ" type="number" step="0.1" value="5.5"></label>
+      <label class="fld"><span>Ponto de instalação</span><select id="bPonto">
+        <option value="global" selected>Global — no QGBT</option>
+        <option value="grupo">Por grupo — quadro setorial</option>
+        <option value="individual">Individual — junto à carga</option></select></label>
+    </div>
+    <div id="bReaOut"></div>
+  </div>
+
+  <div class="card" id="bomCard">
+    <div class="printhead" id="printheadBom"></div>
+    <div class="eyebrow">Seção 6</div>
+    <h2>Lista de materiais</h2>
+    <div class="sub">Inclui terminais isolados, de compressão e acessórios. Não inclui quadro de montagem.</div>
+    <div class="tw"><table id="tblBom"><thead></thead><tbody></tbody></table></div>
+    <div class="note" style="margin-top:12px" id="bomNota"></div>
+  </div>
+
+  <div class="card">
+    <h2>Critérios normativos adotados</h2>
+    <div class="note" style="margin-top:10px">
+      <p><b>Capacitores.</b> NBR IEC 60831-1/2 admite regime permanente de 1,30 × I<sub>n</sub> por harmônicos e tolerância de +10% na capacitância — daí o fator 1,43 aplicado a condutores. Tensão sobre o capacitor com reator: <code>Vc = Vn/(1−p)</code>; a célula deve ter tensão nominal superior a esse valor.</p>
+      <p style="margin-top:8px"><b>Dessintonia.</b> <code>h = 1/√p</code> e <code>fr = f/√p</code>. A reatância indutiva é <code>XL = p·Xc</code>, com <code>Xc = Vc,nom²/Qn</code> (equivalente estrela). Potência efetiva no sistema: <code>Qef = Qn·(Vn/Vc,nom)²/(1−p)</code>. p = 7% (h = 3,78) é a escolha geral para predominância de 5ª harmônica; p = 14% (h = 2,67) quando há 3ª harmônica relevante — típico de instalações com muitos drivers de LED e dimmers; p = 5,67% (h = 4,2) entrega mais reativo quando a distorção é moderada.</p>
+      <p style="margin-top:8px"><b>Manobra.</b> Contator específico para capacitores (categoria AC-6b) com resistores de pré-inserção é obrigatório: sem reatores a corrente de energização em manobra back-to-back chega a 100 × I<sub>n</sub>. Com reatores de dessintonia a corrente de pico cai para a faixa de 10 a 20 × I<sub>n</sub>, o que exige disjuntor com magnético ajustável ou curva D — curva C tende a disparar na energização.</p>
+      <p style="margin-top:8px"><b>Unidades capacitivas.</b> Seleção restrita ao catálogo WEG UCWT 60 Hz — capacitores trifásicos com três células em filme de polipropileno metalizado auto-regenerativo ligadas em triângulo, invólucro de alumínio, resistor de descarga incorporado (30 s até 1/10 U<sub>n</sub>) e parafuso M12 de fixação. O próprio catálogo dimensiona a bitola do cabo por I<sub>nc</sub> × 1,43 conforme NBR 5060 a 30 °C, orientando aplicar os fatores de temperatura e agrupamento da NBR 5410 — critério idêntico ao adotado aqui. Fusíveis e cabos não acompanham as unidades. Tamanhos 4 e 5 têm terminais parafusados M3 com capa anti-chama (IP50); tamanhos 6 e 7 têm terminal tipo BOX (IP20).</p>
+      <p style="margin-top:8px"><b>Condutores e barramento.</b> Ampacidades de referência conforme NBR 5410 (tabelas 36/37, três condutores carregados) com fatores de temperatura e agrupamento; barramento conforme tabelas de fabricante para barra nua de cobre eletrolítico. Aterramento pela NBR 5410 item 6.4: S ≤ 16 mm² → S; 16 &lt; S ≤ 35 → 16 mm²; S &gt; 35 → S/2.</p>
+      <p style="margin-top:8px"><b>Validação obrigatória.</b> Todos os valores são de pré-projeto. A seleção definitiva exige medição de qualidade de energia (mínimo 7 dias, THD de tensão e corrente por ordem harmônica), verificação de ressonância com a impedância do transformador e da rede, cálculo de curto-circuito presumido no barramento (IEC 60909) e emissão de ART pelo engenheiro responsável.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ ABA 3 ============================ -->
+<section id="tabFasor" class="stack hidden">
+  <div class="printhead" id="printheadFas"></div>
+
+  <div class="card">
+    <div class="eyebrow">Ponto de operação</div>
+    <h2>Dados de entrada</h2>
+    <div class="sub">Carregue uma fatura para preencher automaticamente ou informe os valores manualmente.</div>
+    <div class="fields">
+      <label class="fld"><span>Mês de referência</span><select id="fMes"></select></label>
+      <label class="fld"><span>Potência ativa P (kW)</span><input id="fP" type="number" step="1" value="500"></label>
+      <label class="fld"><span>Fator de potência atual</span><input id="fFp" type="number" step="0.001" min="0.1" max="1" value="0.900"></label>
+      <label class="fld"><span>Natureza do reativo</span><select id="fTipo">
+        <option value="ind" selected>Indutivo — corrente atrasada</option>
+        <option value="cap">Capacitivo — corrente adiantada</option></select></label>
+      <label class="fld"><span>Tensão nominal</span><select id="fV"></select></label>
+      <label class="fld"><span>Fator de potência alvo</span><input id="fAlvo" type="number" step="0.01" min="0.5" max="1" value="0.95"></label>
+    </div>
+    <div class="toolbar" style="margin-top:16px">
+      <button class="btn" id="fBtnAlvo">Aplicar FP alvo</button>
+      <button class="btn" id="fBtnBanco">Usar o banco projetado</button>
+      <span class="pill" id="fQcPill">—</span>
+    </div>
+    <label class="fld" style="margin-top:12px"><span>Reativo capacitivo injetado Qc (kvar)</span>
+      <input id="fQc" type="range" min="0" max="100" step="1" value="0"></label>
+    <div id="fAlert"></div>
+  </div>
+
+  <div class="kpis" id="fKpis"></div>
+
+  <div class="fas">
+    <div class="card">
+      <h2>Triângulo de potências — situação atual</h2>
+      <div class="sub">Fasores de potência ativa, reativa e aparente no ponto de operação medido.</div>
+      <svg id="svgAntes" class="fsvg" viewBox="0 0 460 320"></svg>
+      <div class="leg"><span><i style="background:#0E7C86"></i>P ativa</span>
+        <span><i style="background:#D8952A"></i>Q reativa</span>
+        <span><i style="background:#0F1F29"></i>S aparente</span></div>
+    </div>
+    <div class="card">
+      <h2>Triângulo de potências — simulado</h2>
+      <div class="sub">Mesma escala. O triângulo tracejado é a situação atual.</div>
+      <svg id="svgDepois" class="fsvg" viewBox="0 0 460 320"></svg>
+      <div class="leg"><span><i style="background:#0E7C86"></i>P ativa</span>
+        <span><i style="background:#D8952A"></i>Q resultante</span>
+        <span><i style="background:#0F1F29"></i>S simulada</span>
+        <span><i style="background:#7A4E9E"></i>Qc do banco</span></div>
+    </div>
+  </div>
+
+  <div class="fas">
+    <div class="card">
+      <h2>Fasores de tensão e corrente</h2>
+      <div class="sub">Direcionalidade da corrente em relação à tensão de referência.</div>
+      <svg id="svgVI" class="fsvg" viewBox="0 0 460 330"></svg>
+      <div class="leg"><span><i style="background:#3F5EA8"></i>Tensão de referência</span>
+        <span><i style="background:#B3243F"></i>Corrente atual</span>
+        <span><i style="background:#2E7D5B"></i>Corrente simulada</span></div>
+    </div>
+    <div class="card">
+      <h2>Grandezas em forma retangular e polar</h2>
+      <div class="sub">Convenção S = P + jQ. Reativo indutivo positivo, capacitivo negativo.</div>
+      <div class="tw"><table id="tblPol"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="eyebrow">Regulação de tensão</div>
+    <h2>Perfil de tensão antes e depois da compensação</h2>
+    <div class="sub">Queda no transformador e no alimentador pela expressão ΔV = (R·P + X·Q)/V.</div>
+    <div class="fields">
+      <label class="fld"><span>Transformador (kVA)</span><input id="fStr" type="number" step="25" value="750"></label>
+      <label class="fld"><span>Impedância (%)</span><input id="fZ" type="number" step="0.1" value="5.5"></label>
+      <label class="fld"><span>Relação X/R do transformador</span><select id="fXr"></select></label>
+      <label class="fld"><span>Alimentador de BT</span><select id="fCabo"></select></label>
+      <label class="fld"><span>Condutores por fase</span><select id="fNc"></select></label>
+      <label class="fld"><span>Comprimento do alimentador (m)</span><input id="fLc" type="number" step="5" value="30"></label>
+      <label class="fld"><span>Horas equivalentes por ano</span><input id="fH" type="number" step="100" value="4380"></label>
+    </div>
+    <div class="chartbox" style="margin-top:14px"><canvas id="cPerfil"></canvas></div>
+    <div id="fPerfilOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>Metodologia da análise fasorial</h2>
+    <div class="note" style="margin-top:10px">
+      <p><b>Triângulo de potências.</b> <code>S = P + jQ</code>, <code>|S| = √(P² + Q²)</code>, <code>φ = arctg(Q/P)</code> e <code>FP = cos φ</code>. Carga indutiva tem Q positivo e corrente atrasada da tensão; carga capacitiva tem Q negativo e corrente adiantada. O banco injeta reativo capacitivo <code>Qc</code>, que subtrai do reativo indutivo da instalação: <code>Q₂ = Q₁ − Qc</code>. A potência ativa não se altera — apenas o módulo e o ângulo da potência aparente.</p>
+      <p style="margin-top:8px"><b>Compensação.</b> <code>Qc = P·(tg φ₁ − tg φ₂)</code>. Se Qc ultrapassar Q₁ o reativo resultante fica negativo e a instalação passa a operar com fator de potência capacitivo — condição também penalizada pela REN 1.000/2021 no período das 0h às 6h, quando o limite se aplica ao FP capacitivo. Por isso o banco deve ser automático e escalonado, nunca fixo em instalação de carga variável.</p>
+      <p style="margin-top:8px"><b>Perfil de tensão.</b> Queda aproximada em circuito trifásico: <code>ΔV = (R·P + X·Q)/V</code>, com R e X por fase e V de linha. A compensação atua apenas na parcela <code>X·Q</code> — em transformadores, onde X domina, o efeito é perceptível; em cabos curtos de baixa reatância, o ganho é pequeno. A impedância do transformador vem de <code>Z = (Z%/100)·V²/S</code>, decomposta pela relação X/R.</p>
+      <p style="margin-top:8px"><b>Perdas.</b> <code>P<sub>perdas</sub> = (S²/V²)·R</code>. Como as perdas variam com o quadrado da potência aparente, a redução percentual é <code>1 − (S₂/S₁)²</code> — o retorno menos visível e frequentemente o mais relevante da correção.</p>
+      <p style="margin-top:8px"><b>Limitações.</b> Análise em regime permanente e por fasor único de frequência fundamental. Não representa desequilíbrio entre fases, distorção harmônica nem transitórios de manobra. Valores de R e X de cabos são de referência e devem ser confirmados na tabela do fabricante.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+/* ===================== base ===================== */
+const MES=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+const K_REF=0.92, R3=Math.sqrt(3);
+const S={rows:new Map(),meta:{},dem:'fp',win:12,alvo:0.95,tDem:24.492361,tP:1.494597,tFP:0.166008,tRea:0.3129,dCont:610};
+const charts={};
+const num=s=>{if(s==null)return null;const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(v)?null:v;};
+const f=(v,d=2)=>v==null||isNaN(v)?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const tanphi=fp=>fp>0&&fp<=1?Math.sqrt(1-fp*fp)/fp:0;
+const $=id=>document.getElementById(id);
+const prox=(arr,v)=>arr.find(x=>x>=v)??arr[arr.length-1];
+
+/* ===================== leitura do PDF ===================== */
+async function lerPdf(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const linhas=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const page=await pdf.getPage(p), tc=await page.getTextContent(), map=new Map();
+    tc.items.forEach(it=>{
+      if(!it.str||!it.str.trim())return;
+      const y=Math.round(it.transform[5]/2)*2;
+      if(!map.has(y))map.set(y,[]);
+      map.get(y).push({x:it.transform[4],s:it.str});
+    });
+    [...map.entries()].sort((a,b)=>b[0]-a[0]).forEach(([,arr])=>
+      linhas.push(arr.sort((a,b)=>a.x-b.x).map(o=>o.s).join(' ').replace(/\s+/g,' ').trim()));
+  }
+  return linhas;
+}
+function extrairMeta(L){
+  const T=L.join('\n'), m={};
+  const g=(re,i=1)=>{const r=T.match(re);return r?r[i].trim():null;};
+  m.uc=g(/\b(\d\.\d{3}\.\d{3}\.\d{3}-\d{2})\b/);
+  const blk=T.match(/(^|[^\d\/])(\d{2}\/20\d{2})\s+(\d{2}\/\d{2}\/\d{4})\s+R\$\s*([\d.]+,\d{2})/);
+  if(blk){m.comp=blk[2];m.venc=blk[3];m.total=num(blk[4]);}
+  if(!m.comp)m.comp=g(/Compet[êe]ncia:?\s*(\d{2}\/20\d{2})/i,1)||g(/(^|[^\d\/])((?:0[1-9]|1[0-2])\/20\d{2})(?![\d\/])/,2);
+  if(!m.total)m.total=num(g(/R\$\s*([\d.]+,\d{2})/));
+  m.subgr=g(/SUBGRUPO:\s*([A-Z0-9]+)/i);
+  m.modal=g(/MODALIDADE TARIF[ÁA]RIA:\s*([A-Z0-9_]+)/i);
+  m.demC=num(g(/Demanda Contratada [ÚU]nica \(kW\):\s*([\d.,]+)/i));
+  m.demCFP=num(g(/Demanda Contratada Fora Ponta \(kW\):\s*([\d.,]+)/i));
+  m.tDem=num(g(/Demanda Distribui[çc][ãa]o \(kW\)\s+[\d.,]+\s+([\d.,]+)/i));
+  m.tP=num(g(/TUSD Energia Ponta \(kWh\)\s+[\d.,]+\s+([\d.,]+)/i));
+  m.tFP=num(g(/TUSD Energia Fora Ponta \(kWh\)\s+[\d.,]+\s+([\d.,]+)/i));
+  m.tRea=num(g(/Consumo Reativo Excedente FP \(kVAr\)\s+[\d.,]+\s+([\d.,]+)/i));
+  const iC=L.findIndex(l=>/^CNPJ:/i.test(l));
+  const limpa=s=>s?s.replace(/\s+/g,' ').split(/\s+\d/)[0].trim():null;
+  m.cliente=limpa(iC>0?L[iC-1]:null)||limpa(g(/^([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ ]{12,})/m));
+  return m;
+}
+function extrairHistorico(L,comp){
+  const N='-?[\\d.]+(?:,\\d+)?';
+  const re=new RegExp('^\\s*('+MES.join('|')+')\\s+((?:'+N+'\\s+){5,}'+N+')','i');
+  const brutos=[];
+  L.forEach(l=>{
+    const r=l.match(re); if(!r)return;
+    const n=r[2].trim().split(/\s+/).map(num);
+    if(n.length<6||n.slice(0,6).some(v=>v==null))return;
+    if(n.slice(0,6).every(v=>v===0))return;
+    brutos.push({mes:r[1].toUpperCase(),v:n.slice(0,6)});
+  });
+  if(!brutos.length)return[];
+  let mm,aa;
+  if(comp){const p=comp.split('/');mm=parseInt(p[0],10)-1;aa=parseInt(p[1],10);}
+  else{const d=new Date();mm=d.getMonth();aa=d.getFullYear();}
+  const idx0=brutos.findIndex(b=>MES.indexOf(b.mes)===mm);
+  if(idx0>0)for(let i=0;i<idx0;i++){mm++;if(mm>11){mm=0;aa++;}}
+  const out=[];
+  brutos.forEach(b=>{
+    if(MES.indexOf(b.mes)!==mm){let t=mm,ta=aa,ok=false;
+      for(let k=0;k<24;k++){if(MES.indexOf(b.mes)===t){ok=true;break;}t--;if(t<0){t=11;ta--;}}
+      if(ok){mm=t;aa=ta;}}
+    out.push({ano:aa,mes:mm,demP:b.v[0],demFP:b.v[1],demRea:b.v[2],conP:b.v[3],conFP:b.v[4],ereE:b.v[5]});
+    mm--;if(mm<0){mm=11;aa--;}
+  });
+  return out;
+}
+
+/* ===================== cálculo mensal ===================== */
+function calc(r){
+  const E=(r.conP||0)+(r.conFP||0), ere=r.ereE||0;
+  const det=ere>0&&E>0, fp=det?K_REF/(1+ere/E):null, fpU=det?fp:K_REF;
+  const dMax=Math.max(r.demP||0,r.demFP||0);
+  const dem=S.dem==='p'?r.demP:S.dem==='fp'?r.demFP:dMax;
+  const dt=Math.max(0,tanphi(fpU)-tanphi(S.alvo)), dt92=Math.max(0,tanphi(fpU)-tanphi(K_REF));
+  const dc=S.dCont||0;
+  const dFat=Math.max(dc,dMax), ultr=dMax>dc*1.05?dMax-dc:0;
+  const cDem=dFat*S.tDem+ultr*S.tDem, cP=(r.conP||0)*S.tP, cFP=(r.conFP||0)*S.tFP, cRea=ere*S.tRea;
+  return {...r,E,ere,det,fp,fpU,dMax,dem,dFat,ultr,
+    qcBanco:dMax*dt,qcEner:E*dt,qc92:dMax*dt92,
+    cDem,cP,cFP,cRea,cTot:cDem+cP+cFP+cRea,
+    label:MES[r.mes].charAt(0)+MES[r.mes].slice(1).toLowerCase()+'/'+String(r.ano).slice(2)};
+}
+const serie=()=>{
+  const a=[...S.rows.values()].sort((x,y)=>(x.ano-y.ano)||(x.mes-y.mes));
+  return (S.win?a.slice(-S.win):a).map(calc);
+};
+
+/* ===================== ingestão ===================== */
+const chave=c=>{const p=c.split('/');return parseInt(p[1])*100+parseInt(p[0]);};
+async function ingerir(files){
+  $('err').classList.add('hidden');
+  let novos=0, erros=[];
+  for(const file of files){
+    try{
+      const L=await lerPdf(file), meta=extrairMeta(L), hist=extrairHistorico(L,meta.comp);
+      if(!hist.length){erros.push(file.name+': bloco "Histórico dos últimos meses" não localizado.');continue;}
+      hist.forEach(h=>{S.rows.set(h.ano*100+h.mes,h);novos++;});
+      if(!S.meta.comp||(meta.comp&&chave(meta.comp)>=chave(S.meta.comp))){
+        S.meta=meta;
+        const set=(k,v,el)=>{if(v!=null){S[k]=v;$(el).value=v;}};
+        set('tDem',meta.tDem,'tDem'); set('tP',meta.tP,'tP'); set('tFP',meta.tFP,'tFP');
+        set('tRea',meta.tRea,'tRea'); set('dCont',meta.demC??meta.demCFP,'dCont');
+      }
+    }catch(e){erros.push(file.name+': '+e.message);}
+  }
+  if(erros.length){$('err').innerHTML='<b>Não foi possível ler:</b><br>'+erros.join('<br>');$('err').classList.remove('hidden');}
+  if(novos)render();
+}
+
+/* ===================== render análise ===================== */
+function render(){
+  const D=serie(); if(!D.length)return;
+  ['metaCard','ctrlCard','kpis','gaugeCard','mainCard','dualCard','tableCard','noteCard'].forEach(i=>$(i).classList.remove('hidden'));
+  $('dropWrap').classList.add('hidden');
+  $('btnClear').disabled=$('btnPrint').disabled=false;
+  renderMeta(D);renderKpis(D);renderGauge(D);renderCharts(D);renderTable(D);
+  const pior=D.reduce((a,b)=>b.qcBanco>a.qcBanco?b:a,D[0]);
+  if(!bancoTocado){B.Q=Math.ceil(pior.qcBanco/5)*5;$('bQ').value=B.Q;autoDistrib();}
+  B.piorFP=pior.fpU; B.piorP=pior.dMax; calcBanco(); fasorSync(D);
+}
+function renderMeta(D){
+  const m=S.meta,c=[];
+  const add=(k,v)=>{if(v!=null&&v!=='')c.push(`<span class="chip">${k} <b>${v}</b></span>`);};
+  add('Cliente',m.cliente);add('UC',m.uc);add('Competência',m.comp);add('Vencimento',m.venc);
+  add('Total da fatura',m.total?'R$ '+f(m.total):null);add('Subgrupo',m.subgr);add('Modalidade',m.modal);
+  add('Demanda contratada',S.dCont?f(S.dCont,0)+' kW':null);add('Meses na série',D.length);
+  $('meta').innerHTML=c.join('');
+  $('printhead').innerHTML=`<h1>Análise de fatura de energia — média tensão</h1>
+    <div class="sub">${m.cliente||''} · UC ${m.uc||'—'} · competência ${m.comp||'—'} · série de ${D.length} meses
+    (${D[0].label} a ${D[D.length-1].label}) · emitido em ${new Date().toLocaleDateString('pt-BR')}</div>`;
+}
+function renderKpis(D){
+  const dm=D.map(r=>r.dem).filter(v=>v>0);
+  const med=dm.reduce((a,b)=>a+b,0)/(dm.length||1);
+  const rMax=D.reduce((a,b)=>(b.dem??0)>(a.dem??0)?b:a,D[0]);
+  const rMin=D.filter(r=>r.dem>0).reduce((a,b)=>b.dem<a.dem?b:a,D.find(r=>r.dem>0)||D[0]);
+  const sE=D.reduce((a,b)=>a+b.E,0), sR=D.reduce((a,b)=>a+b.ere,0);
+  const fpMed=sR>0?K_REF/(1+sR/sE):null;
+  const det=D.filter(r=>r.det);
+  const fpMax=det.length?det.reduce((a,b)=>b.fp>a.fp?b:a):null, fpMin=det.length?det.reduce((a,b)=>b.fp<a.fp?b:a):null;
+  const pior=D.reduce((a,b)=>b.qcBanco>a.qcBanco?b:a,D[0]);
+  const cRea=D.reduce((a,b)=>a+b.cRea,0), cTot=D.reduce((a,b)=>a+b.cTot,0);
+  const dc=S.dCont, ultr=D.filter(r=>r.ultr>0).length;
+  const cls=v=>v==null?'':v<K_REF?'bad':v<S.alvo?'warn':'good';
+  const posto={p:'ponta',fp:'fora ponta',max:'maior do mês'}[S.dem];
+  const card=(l,v,u,ft,c='')=>`<div class="kpi ${c}"><div class="lab">${l}</div>
+    <div class="val">${v}${u?`<small>${u}</small>`:''}</div><div class="foot">${ft||''}</div></div>`;
+  $('kpis').innerHTML=[
+    card(`Demanda média (${D.length}m)`,f(med,1),'kW',`Posto ${posto}`+(dc?` · contratada ${f(dc,0)} kW`:'')),
+    card('Demanda máxima',f(rMax.dem,1),'kW',rMax.label+(dc?` · ${(rMax.dem/dc*100).toFixed(0)}% da contratada`:''),dc&&rMax.dem>dc?'bad':''),
+    card('Demanda mínima',f(rMin.dem,1),'kW',rMin.label+(dc?` · ${(rMin.dem/dc*100).toFixed(0)}% da contratada`:'')),
+    card('FP médio equivalente',fpMed?f(fpMed,3):'≥ 0,92','',fpMed?'Ponderado pela energia ativa':'Sem excedente no período',cls(fpMed)),
+    card('FP máximo',fpMax?f(fpMax.fp,3):'≥ 0,92','',fpMax?`${fpMax.label} · mínimo ${f(fpMin.fp,3)} em ${fpMin.label}`:'—',cls(fpMax?fpMax.fp:null)),
+    card(`Banco p/ FP ${f(S.alvo,2)}`,f(pior.qcBanco,0),'kVAr',`Dimensionado pelo pior mês (${pior.label})`,'warn'),
+    card(`Excedente reativo (${D.length}m)`,'R$ '+f(cRea,0),'',`${f(D.reduce((a,b)=>a+b.ere,0),0)} kVArh`+(cTot>0?` · ${(cRea/cTot*100).toFixed(1)}% do custo`:''),cRea>0?'bad':'good'),
+    card(`Custo estimado (${D.length}m)`,'R$ '+f(cTot/1000,0),'mil',`Média de R$ ${f(cTot/D.length,0)}/mês`),
+    dc?card('Meses acima da contratada',String(ultr),'',`Ultrapassagem além de 105% · base ${f(dc,0)} kW`,ultr>0?'bad':'good'):''
+  ].join('');
+}
+function renderGauge(D){
+  const pos=v=>Math.max(0,Math.min(100,(v-.8)/.2*100));
+  const cor=v=>v<K_REF?'var(--crimson)':v<S.alvo?'var(--amber)':'var(--green)';
+  let h='<div class="track"></div>';
+  [[K_REF,'0,92 limite'],[S.alvo,f(S.alvo,2)+' alvo']].forEach(([v,t])=>h+=`<div class="mk" style="left:${pos(v)}%"><span>${t}</span></div>`);
+  D.forEach(r=>h+=`<div class="pt" style="left:${pos(r.fpU)}%;background:${cor(r.fpU)}" title="${r.label}: FP ${r.det?f(r.fp,3):'≥ 0,92'}"></div>`);
+  h+='<div class="axis">'+[.8,.85,.9,.95,1].map(v=>`<i style="left:${pos(v)}%">${f(v,2)}</i>`).join('')+'</div>';
+  $('gauge').innerHTML=h;
+}
+
+/* ---------- gráficos ---------- */
+const C={teal:'#0E7C86',indigo:'#3F5EA8',violet:'#7A4E9E',amber:'#D8952A',crimson:'#B3243F',green:'#2E7D5B',slate:'#5B7083'};
+const DEFS=[
+  {k:'demP',n:'Demanda ponta (kW)',c:C.indigo,y:'kw',v:true},
+  {k:'demFP',n:'Demanda fora ponta (kW)',c:C.teal,y:'kw',v:true},
+  {k:'demC',n:'Demanda contratada (kW)',c:C.slate,y:'kw',v:true,dash:true},
+  {k:'conP',n:'Consumo ponta (kWh)',c:C.violet,y:'kwh',v:false},
+  {k:'conFP',n:'Consumo fora ponta (kWh)',c:C.green,y:'kwh',v:false},
+  {k:'ereE',n:'Reativo excedente (kVArh)',c:C.crimson,y:'kvar',v:false},
+  {k:'demRea',n:'Reativo excedente (kVAr)',c:C.amber,y:'kvar',v:false},
+  {k:'qcBanco',n:'Compensação (kVAr)',c:'#8C6A3F',y:'kvar',v:false},
+  {k:'cTot',n:'Custo total (R$)',c:'#4A5A63',y:'rs',v:false},
+  {k:'fp',n:'Fator de potência',c:'#0F1F29',y:'fp',v:true}
+];
+const vis={};DEFS.forEach(d=>vis[d.k]=d.v);
+const zonasFP={id:'zonasFP',beforeDatasetsDraw(ch){
+  const y=ch.scales.y;if(!y)return;const{left,right}=ch.chartArea,ctx=ch.ctx;
+  const bd=(a,b,c)=>{const p1=y.getPixelForValue(Math.min(b,y.max)),p2=y.getPixelForValue(Math.max(a,y.min));
+    ctx.save();ctx.fillStyle=c;ctx.fillRect(left,p1,right-left,p2-p1);ctx.restore();};
+  bd(y.min,K_REF,'rgba(179,36,63,.08)');bd(K_REF,S.alvo,'rgba(216,149,42,.10)');bd(S.alvo,y.max,'rgba(46,125,91,.08)');}};
+const eixo=(id,pos,tit,extra={})=>({type:'linear',display:'auto',position:pos,
+  title:{display:true,text:tit,font:{size:10,family:'Inter'},color:'#6B8291'},
+  grid:{color:id==='kw'?'#EDF1F4':'transparent',drawOnChartArea:id==='kw'},
+  ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'},...extra});
+
+function renderCharts(D){
+  const lab=D.map(r=>r.label), dc=S.dCont;
+  const val=k=>k==='fp'?D.map(r=>r.fpU):k==='demC'?D.map(()=>dc||null):D.map(r=>r[k]??null);
+  const ds=DEFS.filter(d=>d.k!=='demC'||dc).map(d=>({
+    label:d.n,data:val(d.k),borderColor:d.c,backgroundColor:d.c+'22',yAxisID:d.y,
+    borderWidth:d.dash?1.5:2,borderDash:d.dash?[6,4]:[],pointRadius:d.dash?0:2.5,pointHoverRadius:5,
+    tension:.28,hidden:!vis[d.k],spanGaps:true,_k:d.k}));
+  charts.main?.destroy();
+  charts.main=new Chart($('cMain'),{type:'line',data:{labels:lab,datasets:ds},options:{
+    responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${
+      c.dataset._k==='fp'?(D[c.dataIndex].det?f(D[c.dataIndex].fp,3):'≥ 0,920'):f(c.parsed.y,c.parsed.y>1000?0:1)}`}}},
+    scales:{x:{grid:{display:false},ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'}},
+      kw:eixo('kw','left','kW'),kwh:eixo('kwh','left','kWh'),kvar:eixo('kvar','right','kVAr / kVArh'),
+      rs:eixo('rs','right','R$'),
+      fp:eixo('fp','right','FP',{min:.85,max:1,ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291',callback:v=>f(v,2)}})}}});
+  $('series').innerHTML=DEFS.filter(d=>d.k!=='demC'||dc).map(d=>
+    `<button class="sc" data-k="${d.k}" aria-pressed="${vis[d.k]}" style="color:${d.c}"><span class="dot"></span>${d.n}</button>`).join('');
+  $('series').querySelectorAll('.sc').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k;vis[k]=!vis[k];b.setAttribute('aria-pressed',vis[k]);
+    const i=charts.main.data.datasets.findIndex(d=>d._k===k);
+    charts.main.setDatasetVisibility(i,vis[k]);charts.main.update();});
+
+  charts.fp?.destroy();
+  charts.fp=new Chart($('cFp'),{type:'line',data:{labels:lab,datasets:[{
+    label:'FP equivalente',data:D.map(r=>r.fpU),borderColor:'#0F1F29',backgroundColor:'rgba(15,31,41,.06)',
+    borderWidth:2,fill:true,tension:.28,pointRadius:5,pointHoverRadius:7,
+    pointBackgroundColor:D.map(r=>r.fpU<K_REF?C.crimson:r.fpU<S.alvo?C.amber:C.green),
+    pointBorderColor:'#fff',pointBorderWidth:1.5}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>D[c.dataIndex].det?
+        ` FP ${f(D[c.dataIndex].fp,3)} · ERE ${f(D[c.dataIndex].ere,0)} kVArh`:' FP ≥ 0,920 (sem excedente)'}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'}},
+        y:{min:.85,max:1,grid:{color:'#EDF1F4'},ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291',callback:v=>f(v,2)}}}},
+    plugins:[zonasFP]});
+
+  charts.qc?.destroy();
+  charts.qc=new Chart($('cQc'),{type:'bar',data:{labels:lab,datasets:[
+    {label:`Banco p/ FP ${f(S.alvo,2)} (kVAr)`,data:D.map(r=>r.qcBanco),backgroundColor:'rgba(14,124,134,.8)',borderRadius:3,order:2},
+    {label:'Mínimo p/ FP 0,92 (kVAr)',data:D.map(r=>r.qc92),backgroundColor:'rgba(216,149,42,.9)',borderRadius:3,order:1}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10,font:{size:11,family:'Inter'},color:'#33505F'}},
+        tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${f(c.parsed.y,1)}`}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'}},
+        y:{grid:{color:'#EDF1F4'},title:{display:true,text:'kVAr',font:{size:10,family:'Inter'},color:'#6B8291'},
+          ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'}}}}});
+
+  charts.custo?.destroy();
+  const bar=(l,k,c)=>({label:l,data:D.map(r=>r[k]),backgroundColor:c,borderRadius:2,stack:'s'});
+  charts.custo=new Chart($('cCusto'),{type:'bar',data:{labels:lab,datasets:[
+    bar('Demanda','cDem','rgba(63,94,168,.85)'),bar('Consumo ponta','cP','rgba(122,78,158,.85)'),
+    bar('Consumo fora ponta','cFP','rgba(14,124,134,.85)'),bar('Excedente reativo','cRea','rgba(179,36,63,.9)')]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10,font:{size:11,family:'Inter'},color:'#33505F'}},
+        tooltip:{callbacks:{label:c=>` ${c.dataset.label}: R$ ${f(c.parsed.y,0)}`}}},
+      scales:{x:{stacked:true,grid:{display:false},ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'}},
+        y:{stacked:true,grid:{color:'#EDF1F4'},title:{display:true,text:'R$',font:{size:10,family:'Inter'},color:'#6B8291'},
+          ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291',callback:v=>f(v/1000,0)+'k'}}}}});
+}
+
+/* ---------- tabela mensal ---------- */
+const COLS=[
+  ['Mês','','x'],['Dem. ponta<br>kW','tec'],['Dem. fora ponta<br>kW','tec'],['Reat. exc. dem.<br>kVAr','tec'],
+  ['Consumo ponta<br>kWh','tec'],['Consumo fora ponta<br>kWh','tec'],['Reat. exc.<br>kVArh','tec'],
+  ['FP equiv.','tec'],['Situação','tec'],['Banco alvo<br>kVAr','tec'],['Energia reativa<br>kVArh','tec'],
+  ['Dem. faturada<br>kW','cost'],['Custo demanda<br>R$','cost'],['Custo ponta<br>R$','cost'],
+  ['Custo fora ponta<br>R$','cost'],['Custo reativo<br>R$','cost'],['Custo total<br>R$','cost']];
+function renderTable(D){
+  $('tbl').querySelector('thead').innerHTML='<tr>'+COLS.map(c=>`<th class="${c[1]?'g-'+c[1]:''}">${c[0]}</th>`).join('')+'</tr>';
+  $('tbl').querySelector('tbody').innerHTML=D.map((r,i)=>{
+    const tag=r.fpU<K_REF?'<span class="tag t-bad">Excedente</span>':r.fpU<S.alvo?'<span class="tag t-warn">Abaixo do alvo</span>':'<span class="tag t-ok">Conforme</span>';
+    const ed=(k,v,d)=>`<td class="g-tec" contenteditable data-key="${k}" data-id="${r.ano*100+r.mes}">${f(v,d)}</td>`;
+    const t=(v,d,g='cost')=>`<td class="g-${g}">${f(v,d)}</td>`;
+    return `<tr class="${i===D.length-1?'last':''}"><td>${r.label}</td>
+      ${ed('demP',r.demP,1)}${ed('demFP',r.demFP,1)}${ed('demRea',r.demRea,2)}
+      ${ed('conP',r.conP,0)}${ed('conFP',r.conFP,0)}${ed('ereE',r.ereE,2)}
+      <td class="g-tec">${r.det?f(r.fp,3):'≥ 0,920'}</td><td class="g-tec" style="text-align:left">${tag}</td>
+      ${t(r.qcBanco,1,'tec')}${t(r.qcEner,0,'tec')}
+      <td class="g-cost">${f(r.dFat,1)}${r.ultr>0?' <span class="tag t-bad">ultr.</span>':''}</td>
+      ${t(r.cDem,2)}${t(r.cP,2)}${t(r.cFP,2)}${t(r.cRea,2)}${t(r.cTot,2)}</tr>`;}).join('');
+  const sum=k=>D.reduce((a,b)=>a+(b[k]||0),0);
+  $('tbl').querySelector('tfoot').innerHTML=`<tr><td>Total ${D.length}m</td>
+    <td class="g-tec" colspan="10" style="text-align:right">média FP ${f(K_REF/(1+sum('ere')/sum('E')),3)}</td>
+    <td class="g-cost"></td><td class="g-cost">${f(sum('cDem'),2)}</td><td class="g-cost">${f(sum('cP'),2)}</td>
+    <td class="g-cost">${f(sum('cFP'),2)}</td><td class="g-cost">${f(sum('cRea'),2)}</td><td class="g-cost">${f(sum('cTot'),2)}</td></tr>`;
+  $('tbl').querySelectorAll('td[contenteditable]').forEach(td=>{
+    td.onblur=()=>{const v=num(td.textContent),row=S.rows.get(+td.dataset.id);
+      if(row&&v!=null)row[td.dataset.key]=v; render();};
+    td.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();td.blur();}};});
+}
+
+/* ===================== PROJETO DO BANCO ===================== */
+const UCWT={
+220:[[0.5,9.1,'UCWT0,5V25',1.31,2,1.5,4,0.54],[0.75,13.7,'UCWT0,75V25',1.97,4,1.5,4,0.54],[1,18.3,'UCWT1V25',2.62,4,1.5,4,0.54],
+ [1.5,27.4,'UCWT1,5V25',3.94,6,1.5,4,0.53],[2,36.6,'UCWT2V25',5.25,10,1.5,4,0.54],[2.5,45.7,'UCWT2,5V25',6.56,10,1.5,5,0.69],
+ [3,54.8,'UCWT3V25',7.87,16,1.5,5,0.69],[5,91.4,'UCWT5V25',13.1,25,2.5,6,1.37],[7.5,137.1,'UCWT7,5V25',19.7,35,4,7,1.75],
+ [10,182.8,'UCWT10V25',26.3,50,6,7,1.72],[12.5,228.3,'UCWT12,5V25',32.8,63,10,8,2.0],[15,274,'UCWT15V25',39.4,63,10,8,2.0]],
+380:[[0.5,3.1,'UCWT0,5V40',0.76,2,1.5,4,0.54],[0.75,4.6,'UCWT0,75V40',1.14,2,1.5,4,0.54],[1,6.1,'UCWT1V40',1.52,4,1.5,4,0.54],
+ [1.5,9.2,'UCWT1,5V40',2.28,4,1.5,4,0.53],[2,12.3,'UCWT2V40',3.03,6,1.5,4,0.53],[2.5,15.3,'UCWT2,5V40',3.8,6,1.5,4,0.53],
+ [3,18.4,'UCWT3V40',4.56,10,1.5,4,0.53],[5,30.6,'UCWT5V40',7.6,16,1.5,5,0.68],[7.5,45.9,'UCWT7,5V40',11.4,20,2.5,6,1.37],
+ [10,61.3,'UCWT10V40',15.2,25,2.5,6,1.38],[12.5,76.6,'UCWT12,5V40',19.0,30,4,7,1.71],[15,91.9,'UCWT15V40',22.8,35,6,7,1.75],
+ [17.5,107.1,'UCWT17,5V40',26.6,50,6,8,2.0],[20,122.4,'UCWT20V40',30.4,50,10,8,2.0],[22.5,137.7,'UCWT22,5V40',34.2,63,10,8,2.0],
+ [25,153.1,'UCWT25V40',38.0,63,10,8,2.0]],
+440:[[0.5,2.3,'UCWT0,5V49',0.66,2,1.5,4,0.53],[0.75,3.4,'UCWT0,75V49',0.98,2,1.5,4,0.54],[1,4.6,'UCWT1V49',1.31,2,1.5,4,0.54],
+ [1.5,6.9,'UCWT1,5V49',1.97,4,1.5,4,0.53],[2,9.1,'UCWT2V49',2.62,4,1.5,4,0.53],[2.5,11.4,'UCWT2,5V49',3.28,6,1.5,4,0.53],
+ [3,13.7,'UCWT3V49',3.94,6,1.5,4,0.53],[5,22.9,'UCWT5V49',6.56,10,1.5,5,0.69],[7.5,34.3,'UCWT7,5V49',9.9,16,1.5,6,1.36],
+ [10,45.7,'UCWT10V49',13.1,25,2.5,6,1.38],[12.5,57.1,'UCWT12,5V49',16.4,30,4,7,1.70],[15,68.5,'UCWT15V49',19.7,35,4,7,1.73],
+ [17.5,80,'UCWT17,5V49',23.0,35,6,8,2.0],[20,91.4,'UCWT20V49',26.2,50,6,8,2.0],[22.5,102.7,'UCWT22,5V49',29.5,50,10,8,2.0],
+ [25,114.1,'UCWT25V49',32.8,63,10,8,2.0]],
+480:[[0.5,1.9,'UCWT0,5V53',0.6,2,1.5,4,0.53],[0.75,2.9,'UCWT0,75V53',0.9,2,1.5,4,0.53],[1,3.8,'UCWT1V53',1.2,2,1.5,4,0.52],
+ [1.5,5.8,'UCWT1,5V53',1.8,4,1.5,4,0.52],[2,7.7,'UCWT2V53',2.41,4,1.5,4,0.53],[2.5,9.6,'UCWT2,5V53',3.01,6,1.5,4,0.53],
+ [3,11.5,'UCWT3V53',3.61,6,1.5,4,0.52],[5,19.2,'UCWT5V53',6.01,10,1.5,5,0.69],[7.5,28.8,'UCWT7,5V53',9.0,16,1.5,6,1.33],
+ [10,38.4,'UCWT10V53',12.0,20,2.5,6,1.38],[12.5,48,'UCWT12,5V53',15.1,25,2.5,7,1.73],[15,57.6,'UCWT15V53',18.1,30,4,7,1.71],
+ [17.5,67.15,'UCWT17,5V53',21.0,35,6,8,2.0],[20,76.7,'UCWT20V53',24.1,50,6,8,2.0],[22.5,86.3,'UCWT22,5V53',27.1,50,10,8,2.0],
+ [25,96.3,'UCWT25V53',30.1,50,10,8,2.0]]};
+const catalogo=()=>UCWT[B.Vc]||UCWT[440];
+const catItem=q=>catalogo().find(x=>Math.abs(x[0]-q)<1e-9)||catalogo()[catalogo().length-1];
+const VCELL=[220,380,440,480];
+const VSIS=[220,380,400,440,480];
+const PDES=[{v:0,t:'Sem reator (banco não dessintonizado)'},{v:0.0567,t:'5,67% — h 4,2'},{v:0.07,t:'7% — h 3,78'},{v:0.14,t:'14% — h 2,67'}];
+const DISJ=[6,10,16,20,25,32,40,50,63,80,100,125,160,200,250,320,400,500,630,800];
+const FUSNH=[16,20,25,32,35,40,50,63,80,100,125,160,200,224,250,315,355,400,425,500,630];
+const CONTAT=[12.5,20,25,30,40,50,60,75,100,150];
+const TC=[100,150,200,250,300,400,500,600,800,1000,1200,1500,2000,2500,3000];
+const CAB={EPR:{B1:[[2.5,25],[4,34],[6,43],[10,60],[16,80],[25,101],[35,126],[50,153],[70,196],[95,238],[120,276],[150,319],[185,364],[240,430]],
+                C:[[2.5,30],[4,40],[6,51],[10,70],[16,94],[25,119],[35,147],[50,179],[70,229],[95,278],[120,322],[150,371],[185,424],[240,500]]},
+           PVC:{B1:[[2.5,21],[4,28],[6,36],[10,50],[16,66],[25,84],[35,104],[50,125],[70,160],[95,194],[120,225],[150,260],[185,297],[240,350]],
+                C:[[2.5,24],[4,32],[6,41],[10,57],[16,76],[25,96],[35,119],[50,144],[70,184],[95,223],[120,259],[150,299],[185,341],[240,403]]}};
+const FT={EPR:{30:1,35:.96,40:.91,45:.87,50:.82},PVC:{30:1,35:.94,40:.87,45:.79,50:.71}};
+const FA=[1,.8,.7,.65,.6,.57,.52,.52,.5,.5,.5,.5];
+const BARRAS=[['12 × 2',24,125],['15 × 2',30,145],['20 × 2',40,185],['20 × 3',60,250],['25 × 3',75,295],['30 × 3',90,340],
+  ['40 × 3',120,425],['50 × 3',150,510],['40 × 5',200,610],['50 × 5',250,700],['60 × 5',300,800],['80 × 5',400,1000],
+  ['100 × 5',500,1180],['60 × 10',600,1180],['80 × 10',800,1450],['100 × 10',1000,1700]];
+const HARM=[{v:'3',t:'3ª relevante — LED, dimmers, fontes monofásicas',p:0.14},
+  {v:'5',t:'5ª predominante — inversores, retificadores',p:0.07},
+  {v:'57',t:'5ª e 7ª moderadas',p:0.0567},
+  {v:'0',t:'Sem harmônicas relevantes — cargas lineares',p:0}];
+const ORDENS=[3,5,7,11,13];
+const B={V:380,f:60,Q:100,p:0.07,Vc:440,n:4,agr:4,cells:[],iso:'EPR',met:'C',T:35,kc:1.43,kd:1.5,kg:1.43,
+  prot:'lsi',nb:1,fc:.85,lc:2.5,lb:1.2,piorFP:0.90,piorP:500,harm:'5',lig:'D',strafo:750,z:5.5,ponto:'global',fusUn:'s'};
+let bancoTocado=false, agrAuto=true;
+
+const opts=(el,arr,val,fmt)=>{$(el).innerHTML=arr.map(o=>{
+  const v=o.v!==undefined?o.v:o, t=o.t!==undefined?o.t:fmt(o);
+  return `<option value="${v}"${Math.abs(v-val)<1e-9?' selected':''}>${t}</option>`;}).join('');};
+
+function initBanco(){
+  opts('bV',VSIS,B.V,v=>v+' V');
+  opts('bVc',VCELL,B.Vc,v=>v+' V');
+  opts('bP',PDES,B.p);
+  opts('bT',[30,35,40,45,50],B.T,v=>v+' °C');
+  opts('bN',Array.from({length:12},(_,i)=>i+1),B.n,v=>v+(v>1?' canais':' canal'));
+  opts('bAgr',Array.from({length:12},(_,i)=>i+1),B.agr,v=>v+(v>1?' circuitos':' circuito'));
+  $('bHarm').innerHTML=HARM.map(h=>`<option value="${h.v}"${h.v===B.harm?' selected':''}>${h.t}</option>`).join('');
+  autoDistrib();
+}
+function qEf(q){return q*Math.pow(B.V/B.Vc,2)/(1-B.p);}
+function autoDistrib(){
+  const cat=catalogo().map(c=>c[0]), alvo=B.Q/B.n;
+  let best=null;
+  for(let u=1;u<=4;u++)for(const q of cat){
+    const sc=Math.abs(u*qEf(q)-alvo)+0.5*(u-1);
+    if(!best||sc<best.sc){best={q,un:u,sc};}
+  }
+  const cells=Array.from({length:B.n},()=>({q:best.q,un:best.un}));
+  const tot=()=>cells.reduce((a,c)=>a+c.un*qEf(c.q),0);
+  for(let g=0;g<80&&tot()<B.Q;g++){
+    let k=0;
+    for(let i=1;i<cells.length;i++)if(cells[i].un*qEf(cells[i].q)<cells[k].un*qEf(cells[k].q))k=i;
+    const idx=cat.indexOf(cells[k].q);
+    if(idx<cat.length-1)cells[k].q=cat[idx+1];
+    else if(cells[k].un<4)cells[k].un++;
+    else break;
+  }
+  B.cells=cells;
+  calcBanco();
+}
+function canal(c){
+  const cat=catItem(c.q), un=c.un||1;
+  const Q=un*qEf(c.q), I=Q*1000/(R3*B.V);
+  const ft=FT[B.iso][B.T]??1, fa=FA[Math.min(B.agr,12)-1];
+  const Iz=I*B.kc/(ft*fa);
+  const tab=CAB[B.iso][B.met];
+  const cabo=tab.find(x=>x[1]>=Iz)||tab[tab.length-1];
+  const disj=prox(DISJ,I*B.kd), cont=prox(CONTAT,Q), contI=prox(DISJ,I*1.5);
+  const w=2*Math.PI*B.f;
+  const Xc=B.Vc*B.Vc/(c.q*1000*un), XL=B.p*Xc, L=B.p?XL/w*1000:0;
+  const C=cat[1]*un, Vl=I*XL, Ql=3*I*I*XL/1000;
+  const terra=cabo[0]<=16?cabo[0]:cabo[0]<=35?16:Math.max(16,cabo[0]/2);
+  return {q:c.q,un,ref:cat[2],uF:cat[1],Incat:cat[3],fusCat:cat[4],caboCat:cat[5],tam:cat[6],massa:cat[7],
+    Q,I,Iz,cabo:cabo[0],ampac:cabo[1],disj,cont,contI,Xc,XL,L,C,Vl,Ql,terra,
+    perdaR:B.p?Q*4:0,perdaC:Q*0.45};
+}
+function calcBanco(){
+  const ch=B.cells.map(canal);
+  const Qt=ch.reduce((a,c)=>a+c.Q,0), It=ch.reduce((a,c)=>a+c.I,0);
+  const Vcap=B.V/(1-B.p), h=B.p?1/Math.sqrt(B.p):null, fr=B.p?B.f/Math.sqrt(B.p):null;
+
+  /* alertas */
+  const A=[];
+  if(Vcap>B.Vc)A.push(['a-bad',`Tensão sobre o capacitor ${f(Vcap,1)} V excede a nominal da célula (${B.Vc} V). Selecione células de tensão superior.`]);
+  else if(Vcap>0.97*B.Vc)A.push(['a-warn',`Tensão sobre o capacitor ${f(Vcap,1)} V está a menos de 3% da nominal (${B.Vc} V). Sem margem para sobretensão da rede.`]);
+  else A.push(['a-ok',`Tensão sobre o capacitor ${f(Vcap,1)} V contra ${B.Vc} V nominais — margem de ${f((B.Vc/Vcap-1)*100,1)}%.`]);
+  if(!B.p)A.push(['a-bad','Sem reatores de dessintonia a corrente de energização em manobra back-to-back pode atingir 100 × In e o banco fica exposto a ressonância com harmônicos da instalação. Uso restrito a cargas comprovadamente lineares.']);
+  const sobre=ch.find(c=>c.I/c.un>c.Incat*1.05);
+  if(sobre)A.push(['a-bad',`Corrente de ${f(sobre.I/sobre.un,1)} A por unidade contra ${f(sobre.Incat,1)} A nominais de catálogo da ${sobre.ref}. Rever tensão da célula.`]);
+  const Qn0=B.cells.reduce((a,c)=>a+c.q*(c.un||1),0), aprov=Qn0>0?Qt/Qn0:1;
+  if(aprov<0.70)A.push(['a-warn',`Aproveitamento de ${f(aprov*100,1)}% da potência nominal: ${f(Qn0,1)} kVAr de catálogo entregam ${f(Qt,1)} kVAr na rede. Células de tensão mais próxima de ${B.V} V reduzem o desperdício.`]);
+  const fpNovo=Math.cos(Math.atan(Math.max(0,tanphi(B.piorFP)-Qt/B.piorP)));
+  A.push([fpNovo>=S.alvo?'a-ok':'a-warn',
+    `Potência efetiva instalada ${f(Qt,1)} kVAr. Aplicada ao pior mês (${f(B.piorP,0)} kW, FP ${f(B.piorFP,3)}), o FP resultante é ${f(fpNovo,3)}.`]);
+  $('bAlerts').innerHTML=A.map(a=>`<div class="alert ${a[0]}">${a[1]}</div>`).join('');
+  $('bResumoCh').textContent=`${f(B.cells.reduce((a,c)=>a+c.q*(c.un||1),0),1)} kVAr nominais → ${f(Qt,1)} kVAr efetivos · ${f(It,1)} A · ft ${f(FT[B.iso][B.T]??1,2)} · fa ${f(FA[Math.min(B.agr,12)-1],2)}`;
+
+  /* tabela de canais */
+  const Qnom=ch.reduce((a,c)=>a+c.q*c.un,0), Unt=ch.reduce((a,c)=>a+c.un,0);
+  const optQ=(sel)=>catalogo().map(x=>`<option value="${x[0]}"${Math.abs(x[0]-sel)<1e-9?' selected':''}>${f(x[0],2)}</option>`).join('');
+  $('tblCh').querySelector('thead').innerHTML=`<tr>
+    <th>Canal</th><th>Un.</th><th>Célula<br>kVAr @ ${B.Vc} V</th><th>Referência<br>WEG UCWT</th><th>µF/fase<br>total</th>
+    <th>Efetiva<br>kVAr @ ${B.V} V</th><th>Corrente<br>A</th><th>Iz mínima<br>A</th><th>Condutor<br>mm²</th>
+    <th>Disjuntor<br>A</th><th>Contator AC-6b<br>kVAr / A</th><th>Reator<br>mH</th><th>PE<br>mm²</th></tr>`;
+  $('tblCh').querySelector('tbody').innerHTML=ch.map((c,i)=>`<tr>
+    <td>C${i+1}</td>
+    <td><select data-un="${i}">${[1,2,3,4].map(u=>`<option value="${u}"${u===c.un?' selected':''}>${u}</option>`).join('')}</select></td>
+    <td><select data-ch="${i}">${optQ(c.q)}</select></td>
+    <td style="text-align:left">${c.ref}</td><td>${f(c.C,1)}</td>
+    <td>${f(c.Q,2)}</td><td>${f(c.I,1)}</td><td>${f(c.Iz,1)}</td><td>${f(c.cabo,1)}</td>
+    <td>${c.disj}</td><td>${f(c.cont,1)} / ${c.contI}</td><td>${B.p?f(c.L,3):'—'}</td><td>${f(c.terra,1)}</td></tr>`).join('');
+  $('tblCh').querySelector('tfoot').innerHTML=`<tr><td>Total</td><td>${Unt}</td><td>${f(Qnom,1)}</td>
+    <td colspan="2" style="text-align:left">${f(ch.reduce((a,c)=>a+c.massa*c.un,0),1)} kg de capacitores</td>
+    <td>${f(Qt,2)}</td><td>${f(It,1)}</td><td colspan="6"></td></tr>`;
+  $('tblCh').querySelectorAll('select[data-ch]').forEach(s2=>s2.onchange=()=>{
+    bancoTocado=true;B.cells[+s2.dataset.ch].q=parseFloat(s2.value);calcBanco();});
+  $('tblCh').querySelectorAll('select[data-un]').forEach(s2=>s2.onchange=()=>{
+    bancoTocado=true;B.cells[+s2.dataset.un].un=parseInt(s2.value,10);calcBanco();});
+
+  /* proteção geral */
+  const Ig=It*B.kg;
+  let ph='';
+  if(B.prot==='nh'){
+    const fus=prox(FUSNH,It*1.6);
+    ph=`<div class="tw"><table><tbody>
+      <tr><td style="text-align:left">Corrente total do banco</td><td>${f(It,1)} A</td></tr>
+      <tr><td style="text-align:left">Critério fusível retardado gG</td><td>1,6 × I<sub>t</sub> = ${f(It*1.6,1)} A</td></tr>
+      <tr><td style="text-align:left">Fusível NH selecionado</td><td><b>${fus} A gG</b></td></tr>
+      <tr><td style="text-align:left">Base NH</td><td>${fus<=160?'Tamanho 00':fus<=250?'Tamanho 1':fus<=400?'Tamanho 2':'Tamanho 3'}</td></tr>
+      <tr><td style="text-align:left">Seccionador sob carga a montante</td><td>≥ ${prox(DISJ,It*1.43)} A</td></tr></tbody></table></div>
+      <div class="alert a-warn">Fusível gG protege contra curto-circuito, não contra sobrecarga por harmônicos. Prever supervisão térmica no painel.</div>`;
+  }else{
+    const frame=prox(DISJ,Ig);
+    ph=`<div class="tw"><table><tbody>
+      <tr><td style="text-align:left">Corrente total do banco</td><td>${f(It,1)} A</td></tr>
+      <tr><td style="text-align:left">Frame do disjuntor</td><td><b>${frame} A</b></td></tr>
+      <tr><td style="text-align:left">Ajuste L (longo retardo)</td><td>${f(It*B.kg,1)} A · ${f(It*B.kg/frame*100,0)}% do frame</td></tr>
+      <tr><td style="text-align:left">Ajuste S (curto retardo)</td><td>${f(It*8,0)} A · 8 × I<sub>t</sub> · t = 0,1 s</td></tr>
+      <tr><td style="text-align:left">Ajuste I (instantâneo)</td><td>${f(It*12,0)} A · 12 × I<sub>t</sub></td></tr>
+      <tr><td style="text-align:left">Corrente de energização estimada</td><td>${B.p?f(It*15,0)+' A pico (10 a 20 × I<sub>t</sub>)':f(It*70,0)+' A pico (até 100 × I<sub>t</sub>)'}</td></tr></tbody></table></div>
+      <div class="alert ${B.p?'a-ok':'a-bad'}">O ajuste instantâneo deve ficar acima do pico de energização; caso contrário haverá disparo na entrada de estágios.</div>`;
+  }
+  $('bProtOut').innerHTML=ph;
+
+  /* barramento */
+  const Ib=It*B.kg, Ireq=Ib/(B.fc*(B.nb===2?1.8:1));
+  const bar=BARRAS.find(b=>b[2]>=Ireq)||BARRAS[BARRAS.length-1];
+  const massa=bar[1]*B.nb*3*B.lb*8.9/1000;
+  const isol=Math.max(2,Math.ceil(B.lb/0.4)+1);
+  $('bBarOut').innerHTML=`<div class="tw"><table><tbody>
+    <tr><td style="text-align:left">Corrente de projeto</td><td>${f(Ib,1)} A</td></tr>
+    <tr><td style="text-align:left">Ampacidade requerida corrigida</td><td>${f(Ireq,1)} A</td></tr>
+    <tr><td style="text-align:left">Barra selecionada</td><td><b>${bar[0]} mm — ${bar[1]} mm²</b>${B.nb===2?' (2 por fase)':''}</td></tr>
+    <tr><td style="text-align:left">Capacidade de referência</td><td>${bar[2]} A ${B.nb===2?'× 1,8':''}</td></tr>
+    <tr><td style="text-align:left">Densidade de corrente</td><td>${f(Ib/(bar[1]*B.nb),2)} A/mm²</td></tr>
+    <tr><td style="text-align:left">Massa de cobre (3 fases, ${f(B.lb,1)} m)</td><td>${f(massa,2)} kg</td></tr>
+    <tr><td style="text-align:left">Isoladores de apoio</td><td>${isol*3} un · espaçamento ≤ 400 mm</td></tr>
+    </tbody></table></div>
+    <div class="alert a-warn">Valores de referência para barra nua de cobre eletrolítico em convecção natural. Confirmar na tabela do fabricante e verificar esforço eletrodinâmico com a corrente de curto-circuito presumida (IEC 60909).</div>`;
+
+  /* reatores */
+  const Scc=B.strafo/(B.z/100);
+  const hr=Qt>0?Math.sqrt(Scc/Qt):null;
+  const critica=hr?ORDENS.find(n=>Math.abs(hr-n)<0.6):null;
+  const resHtml=`<div class="fields" style="margin-top:4px">
+      <div class="fld"><span>Curto-circuito no barramento</span><div class="pill">${f(Scc/1000,2)} MVA</div></div>
+      <div class="fld"><span>Ressonância paralela natural</span><div class="pill">h ${hr?f(hr,2):'—'} · ${hr?f(hr*B.f,0):'—'} Hz</div></div>
+      <div class="fld"><span>Sintonia do conjunto</span><div class="pill">${B.p?'h '+f(1/Math.sqrt(B.p),2)+' · '+f(B.f/Math.sqrt(B.p),1)+' Hz':'sem reator'}</div></div>
+      <div class="fld"><span>Correção adotada</span><div class="pill">${({global:'Global — QGBT',grupo:'Por grupo',individual:'Individual'})[B.ponto]}</div></div>
+    </div>
+    <div class="alert ${critica?'a-bad':'a-warn'}">${critica
+      ? `A ressonância paralela do conjunto rede-banco cai em h ${f(hr,2)}, sobre a <b>${critica}ª harmônica</b>. Sem reatores de dessintonia haveria amplificação direta dessa ordem.`
+      : `A ressonância paralela do conjunto rede-banco cai em h ${f(hr,2)}, fora das ordens 3, 5, 7, 11 e 13. Estimativa a partir apenas da impedância do transformador — a contribuição da rede a montante eleva o valor real.`}
+      ${B.p?` Com dessintonia em ${f(B.p*100,2)}% o ramo capacitivo passa a ser indutivo acima de ${f(B.f/Math.sqrt(B.p),0)} Hz e deixa de amplificar as ordens superiores.`:''}</div>`;
+
+  if(!B.p){
+    $('bReaOut').innerHTML=resHtml+'<div class="alert a-bad">Configuração sem reatores de dessintonia. Selecione um espectro harmônico acima ou um fator p na Seção 1 para dimensionar os reatores.</div>';
+  }else{
+    const perdaR=ch.reduce((a,c)=>a+c.perdaR,0), perdaC=ch.reduce((a,c)=>a+c.perdaC,0);
+    const perdaT=perdaR+perdaC+B.n*8+25, vazao=3.1*perdaT/15;
+    $('bReaOut').innerHTML=resHtml+`<div class="tw"><table>
+      <thead><tr><th>Canal</th><th>C por fase<br>µF (${B.lig==='D'?'triângulo':'estrela'})</th><th>Xc<br>Ω</th><th>XL<br>Ω</th><th>L<br>mH</th>
+      <th>Queda no reator<br>V/fase</th><th>Potência do reator<br>kVAr ind.</th><th>In<br>A</th>
+      <th>Ith mínima<br>A</th><th>Saturação<br>A</th><th>Perdas<br>W</th></tr></thead><tbody>
+      ${ch.map((c,i)=>`<tr><td>C${i+1}</td><td>${f(c.C,1)}</td><td>${f(c.Xc,4)}</td><td>${f(c.XL,4)}</td><td>${f(c.L,3)}</td>
+        <td>${f(c.Vl,1)}</td><td>${f(c.Ql,2)}</td><td>${f(c.I,1)}</td><td>${f(c.I*1.1,1)}</td><td>≥ ${f(c.I*2,1)}</td><td>${f(c.perdaR,0)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="6">Totais</td><td>${f(ch.reduce((a,c)=>a+c.Ql,0),2)}</td>
+      <td>${f(It,1)}</td><td colspan="2"></td><td>${f(perdaR,0)}</td></tr></tfoot></table></div>
+      <div class="fields" style="margin-top:14px">
+        <div class="fld"><span>Fator de dessintonia p</span><div class="pill">${f(B.p*100,2)} %</div></div>
+        <div class="fld"><span>Ordem de sintonia h = 1/√p</span><div class="pill">${f(1/Math.sqrt(B.p),2)}</div></div>
+        <div class="fld"><span>Frequência de sintonia</span><div class="pill">${f(B.f/Math.sqrt(B.p),1)} Hz</div></div>
+        <div class="fld"><span>Tensão sobre o capacitor</span><div class="pill">${f(Vcap,1)} V</div></div>
+        <div class="fld"><span>Reatores necessários</span><div class="pill">${B.n} un · 1 por estágio</div></div>
+        <div class="fld"><span>Perdas totais no painel</span><div class="pill">${f(perdaT,0)} W</div></div>
+        <div class="fld"><span>Vazão de ventilação (ΔT 15 K)</span><div class="pill">${f(vazao,0)} m³/h</div></div>
+      </div>
+      <div class="alert a-warn">Cada estágio exige seu próprio reator: um reator único compartilhado alteraria a sintonia a cada manobra e não protegeria o conjunto. Especificar núcleo de ferro entreferrado, classe térmica H (180 °C), linearidade até 2 × I<sub>n</sub>, termostato com contato NF integrado ao comando e espectro harmônico de referência declarado. Ventilação forçada de <b>${f(vazao,0)} m³/h</b> com termostato é obrigatória nesta configuração.</div>`;
+  }
+  renderBom(ch,Qt,It,bar,isol);
+}
+
+/* ---------- lista de materiais ---------- */
+function renderBom(ch,Qt,It,bar,isol){
+  const g={};
+  ch.forEach(c=>{const k=[c.q,c.un,c.ref,c.cabo,c.disj,c.cont,c.contI,c.L.toFixed(3),c.uF,c.fusCat,c.tam,c.massa].join('|');
+    g[k]=(g[k]||0)+1;});
+  const L=[];
+  const add=(it,esp,q,un)=>L.push([it,esp,q,un]);
+  Object.keys(g).forEach(k=>{
+    const [q,unc,ref,cabo,disj,cont,contI,Lr,uF,fusCat,tam,massa]=k.split('|'), n=g[k], u=+unc;
+    const cc=ch.find(x=>x.ref===ref&&x.un===u);
+    add('Unidade capacitiva trifásica WEG',
+      `${ref} · ${f(+q,2)} kVAr · ${B.Vc} V · ${B.f} Hz · ${f(+uF,1)} µF × 3 em triângulo · tamanho ${tam} · ${f(+massa,2)} kg · resistor de descarga incorporado`,
+      n*u,'un');
+    if(B.fusUn==='s')add('Fusível gL/gG por unidade capacitiva',
+      `${fusCat} A · conforme catálogo WEG para a ${ref} · com base e punho`,n*u*3,'un');
+    if(B.p)add('Reator de dessintonia trifásico',
+      `p = ${f(B.p*100,2)}% · h ${f(1/Math.sqrt(B.p),2)} · ${(+Lr).toFixed(3)} mH/fase · In ${f(cc.I,0)} A · Ith ≥ ${f(cc.I*1.1,0)} A · classe H · com termostato`,n,'un');
+    add('Contator para capacitores AC-6b',`≥ ${f(+cont,1)} kVAr · Ie ≥ ${contI} A · com resistores de pré-inserção · bobina 220 V`,n,'un');
+    add('Disjuntor de canal',`${disj} A · curva D ou magnético ajustável ≥ 10 × In · 3 polos`,n,'un');
+    add('Cabo flexível de canal',`${f(+cabo,1)} mm² · ${B.iso==='EPR'?'EPR/XLPE 90 °C':'PVC 70 °C'} · 0,6/1 kV · 3 cores de fase`,n*3*B.lc*(B.p?3:2),'m');
+    add('Cabo flexível de interligação das unidades',
+      `${f(+cc.caboCat,1)} mm² · derivação para as ${u} unidades do canal · bitola mínima de catálogo`,u>1?n*3*u*0.8:0,'m');
+    add('Terminal tubular pré-isolado',`${f(+cabo,1)} mm² · conexão em disjuntor, contator e reator`,Math.ceil(n*(B.p?18:12)*1.1),'un');
+    add('Terminal tubular pré-isolado',`${f(+cc.caboCat,1)} mm² · conexão nos bornes das unidades capacitivas`,Math.ceil(n*u*3*1.1),'un');
+    add('Terminal de compressão tipo olhal',`${f(+cabo,1)} mm² · furo ${+cabo<=35?'M8':'M10'} · conexão ao barramento`,n*3,'un');
+    add('Parafuso M12 de fixação com porca e arruela dentada',`Fixação vertical ou horizontal das unidades capacitivas`,n*u,'cj');
+  });
+  const terra=ch[0]?ch[0].terra:16;
+  add('Cabo de aterramento',`${f(terra,1)} mm² · isolação verde-amarela`,Math.ceil(B.n*B.lc+3),'m');
+  add('Terminal de compressão tipo olhal',`${f(terra,1)} mm² · aterramento das carcaças`,B.n*2+4,'un');
+  add('Barra de cobre eletrolítico',`${bar[0]} mm · ${bar[1]} mm² · barramento principal${B.nb===2?' · 2 por fase':''}`,+(B.lb*3*B.nb).toFixed(2),'m');
+  add('Isolador de apoio para barramento','Epóxi · com inserto metálico M8',isol*3,'un');
+  add('Barra de cobre para terra',`${bar[0]==='12 × 2'?'12 × 2':'20 × 3'} mm · barramento de aterramento`,+(B.lb).toFixed(2),'m');
+  if(B.prot==='nh'){
+    const fus=prox(FUSNH,It*1.6);
+    add('Fusível NH retardado gG',`${fus} A · ${fus<=160?'tamanho 00':fus<=250?'tamanho 1':fus<=400?'tamanho 2':'tamanho 3'}`,3,'un');
+    add('Base NH tripolar',`${fus<=160?'Tamanho 00':fus<=250?'Tamanho 1':fus<=400?'Tamanho 2':'Tamanho 3'} · com tampa`,1,'un');
+    add('Punho saca-fusível NH','Isolado, compatível com a base',1,'un');
+  }else{
+    const frame=prox(DISJ,It*B.kg);
+    add('Disjuntor caixa moldada','Frame '+frame+' A · unidade eletrônica LSI · 3 polos · Icu ≥ 35 kA',1,'un');
+    add('Bloco de contatos auxiliares','1 NA + 1 NF para sinalização de estado',1,'un');
+  }
+  add('Controlador automático de fator de potência',`${prox([6,8,12,14],B.n)} estágios · leitura de THD · saída de alarme`,1,'un');
+  add('Transformador de corrente para o controlador',`${prox(TC,B.piorP*1000/(R3*B.V*0.92)*1.25)}/5 A · classe 1 · janela`,1,'un');
+  add('Cabo de comando',`1,5 mm² · 750 V · comando dos contatores e sinalização`,B.n*6+15,'m');
+  add('Bornes de passagem','4 mm² · com trilho, tampa e separadores',B.n*3+12,'un');
+  add('Trilho DIN 35 mm','Perfurado, para montagem de bornes e controlador',+(B.n*0.15+1.2).toFixed(2),'m');
+  add('Canaleta de fiação','60 × 60 mm · com tampa',+(B.n*0.6+2).toFixed(2),'m');
+  const perdaT=ch.reduce((a,c)=>a+c.perdaR+c.perdaC,0)+B.n*8+25, vazao=3.1*perdaT/15;
+  const nVent=Math.max(1,Math.ceil(vazao/160));
+  add('Conjunto de ventilação forçada',`Ventilador 160 m³/h com filtro e grelha de exaustão`,nVent,'cj');
+  add('Termostato de painel','0 a 60 °C · com contato NA para a ventilação',1,'un');
+  add('Sinaleiro LED 22 mm','Verde (ligado), vermelho (falha), amarelo (ventilação)',3,'un');
+  add('Identificação','Anilhas de fiação, etiquetas de canal e placa de advertência de capacitores',1,'cj');
+  add('Parafusaria','M8 e M10 inox com arruela lisa, de pressão e porca — conexões de barramento',Math.ceil(B.n*6+24),'un');
+
+  const merge=new Map();
+  L.forEach(([i,e,q,u])=>{const k=i+'||'+e+'||'+u;merge.set(k,(merge.get(k)||0)+q);});
+  const rows=[...merge.entries()].map(([k,q],i)=>{const [it,es,un]=k.split('||');
+    return `<tr><td>${String(i+1).padStart(2,'0')}</td><td style="text-align:left">${it}</td>
+      <td style="text-align:left;white-space:normal;max-width:520px">${es}</td>
+      <td>${un==='m'?f(q,2):Math.ceil(q)}</td><td>${un}</td></tr>`;}).join('');
+  $('tblBom').querySelector('thead').innerHTML='<tr><th>Item</th><th style="text-align:left">Material</th><th style="text-align:left">Especificação</th><th>Qtd.</th><th>Un.</th></tr>';
+  $('tblBom').querySelector('tbody').innerHTML=rows;
+  $('bomNota').innerHTML=`Banco de <b>${f(Qt,1)} kVAr efetivos</b> em ${B.n} ${B.n>1?'canais':'canal'}, ${B.V} V / ${B.f} Hz,
+    ${B.p?`dessintonizado em ${f(B.p*100,2)}% (h ${f(1/Math.sqrt(B.p),2)})`:'sem dessintonia'}.
+    Unidades capacitivas conforme catálogo WEG UCWT — ${f(ch.reduce((a,c)=>a+c.massa*c.un,0),1)} kg de capacitores no total.
+    Correção ${({global:'global no QGBT',grupo:'por grupo',individual:'individual junto à carga'})[B.ponto]}.
+    Comprimentos de cabo estimados em ${f(B.lc,1)} m por canal e barramento de ${f(B.lb,1)} m — ajustar após o arranjo físico definitivo.
+    Quadro de montagem, disjuntor de alimentação a montante e serviços de montagem não estão incluídos.`;
+  $('printheadBom').innerHTML=`<h1>Lista de materiais — banco automático de capacitores</h1>
+    <div class="sub">${S.meta.cliente||'Instalação'} · ${f(Qt,1)} kVAr · ${B.V} V · ${B.n} canais ·
+    ${B.p?f(B.p*100,2)+'% dessintonizado':'sem reatores'} · emitido em ${new Date().toLocaleDateString('pt-BR')}</div>`;
+}
+
+/* ===================== eventos ===================== */
+$('btnAdd').onclick=$('btnPick').onclick=()=>$('file').click();
+$('file').onchange=e=>{ingerir([...e.target.files]);e.target.value='';};
+$('btnClear').onclick=()=>location.reload();
+const imprimir=scope=>{document.body.dataset.print=scope;
+  Object.values(charts).forEach(c=>c?.resize());
+  setTimeout(()=>{window.print();document.body.dataset.print='';},150);};
+$('btnPrint').onclick=()=>imprimir('ana');
+$('btnPrintBanco').onclick=()=>imprimir('proj');
+$('btnPrintBom').onclick=()=>imprimir('bom');
+$('btnPrintFas').onclick=()=>imprimir('fas');
+
+const dz=$('drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over');}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over');}));
+dz.addEventListener('drop',e=>ingerir([...e.dataTransfer.files].filter(f=>/pdf$/i.test(f.name))));
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();
+  const fs=[...e.dataTransfer.files].filter(f=>/pdf$/i.test(f.name));if(fs.length&&S.rows.size)ingerir(fs);});
+
+const segs={segDem:'dem',segWin:'win',segCols:null};
+Object.keys(segs).forEach(id=>$(id).onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  [...e.currentTarget.children].forEach(c=>c.setAttribute('aria-pressed',c===b));
+  if(id==='segCols')document.body.dataset.cols=b.dataset.v;
+  else{S[segs[id]]=id==='segWin'?+b.dataset.v:b.dataset.v;render();}});
+
+[['fpAlvo','alvo'],['tDem','tDem'],['tP','tP'],['tFP','tFP'],['tRea','tRea'],['dCont','dCont']].forEach(([el,k])=>
+  $(el).oninput=e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>=0){S[k]=v;if(S.rows.size)render();}});
+
+const SECOES={A:'tabAnalise',B:'tabBanco',C:'tabFasor'};
+function troca(t){
+  Object.keys(SECOES).forEach(x=>{
+    $('tab'+x).setAttribute('aria-selected',x===t);
+    $(SECOES[x]).classList.toggle('hidden',x!==t);
+    $('act'+x).classList.toggle('hidden',x!==t);
+  });
+  if(t==='A')Object.values(charts).forEach(c=>c?.resize());
+  if(t==='C'){renderFasor();charts.perfil?.resize();}
+}
+Object.keys(SECOES).forEach(t=>$('tab'+t).onclick=()=>troca(t));
+const campos={bV:'V',bF:'f',bQ:'Q',bP:'p',bVc:'Vc',bIso:'iso',bMet:'met',bT:'T',bKc:'kc',bKd:'kd',
+  bKg:'kg',bProt:'prot',bNb:'nb',bFc:'fc',bLc:'lc',bLb:'lb'};
+Object.keys(campos).forEach(id=>$(id).onchange=e=>{
+  const k=campos[id], v=e.target.value;
+  B[k]=['iso','met','prot'].includes(k)?v:parseFloat(v);
+  bancoTocado=true;
+  if(k==='p'){const h=HARM.find(x=>Math.abs(x.p-B.p)<1e-9); if(h){B.harm=h.v;$('bHarm').value=h.v;} ajustaVc();}
+  if(k==='Q')autoDistrib(); else calcBanco();});
+$('bN').onchange=e=>{B.n=parseInt(e.target.value,10);bancoTocado=true;
+  if(agrAuto){B.agr=B.n;$('bAgr').value=B.n;}
+  autoDistrib();};
+$('bAgr').onchange=e=>{B.agr=parseInt(e.target.value,10);agrAuto=false;calcBanco();};
+function ajustaVc(){const need=B.V/(1-B.p);
+  const v=VCELL.find(x=>x>need); if(v&&v!==B.Vc){B.Vc=v;$('bVc').value=v;}}
+$('bHarm').onchange=e=>{B.harm=e.target.value;
+  B.p=HARM.find(h=>h.v===B.harm).p; $('bP').value=B.p; ajustaVc(); bancoTocado=true; autoDistrib();};
+$('bLig').onchange=e=>{B.lig=e.target.value;calcBanco();};
+$('bFusUn').onchange=e=>{B.fusUn=e.target.value;calcBanco();};
+$('bPonto').onchange=e=>{B.ponto=e.target.value;calcBanco();};
+$('bStr').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){B.strafo=v;calcBanco();}};
+$('bZ').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){B.z=v;calcBanco();}};
+$('btnDistrib').onclick=()=>{B.Q=parseFloat($('bQ').value)||B.Q;autoDistrib();};
+window.onbeforeprint=()=>Object.values(charts).forEach(c=>c?.resize());
+initBanco();
+
+/* ===================== ANÁLISE FASORIAL ===================== */
+const XR=[3,4,5,6,8,10,12];
+const CABOSRX=[[0,'Desprezar o alimentador',0,0],[35,'35 mm² Cu',0.668,0.104],[50,'50 mm² Cu',0.494,0.100],
+ [70,'70 mm² Cu',0.342,0.096],[95,'95 mm² Cu',0.247,0.094],[120,'120 mm² Cu',0.196,0.093],
+ [150,'150 mm² Cu',0.159,0.092],[185,'185 mm² Cu',0.128,0.091],[240,'240 mm² Cu',0.0982,0.090],[300,'300 mm² Cu',0.0794,0.089]];
+const F={P:500,fp:0.9,tipo:'ind',alvo:0.95,Qc:0,V:380,xr:6,cabo:240,nc:2,lc:30,h:4380,str:750,z:5.5,auto:true};
+let FD=[];
+const gr=x=>x*180/Math.PI;
+
+function initFasor(){
+  opts('fV',[220,380,440,480,13800],F.V,v=>v>=1000?f(v/1000,1)+' kV':v+' V');
+  opts('fXr',XR,F.xr,v=>'X/R = '+v);
+  opts('fNc',[1,2,3,4],F.nc,v=>v+(v>1?' condutores':' condutor'));
+  $('fCabo').innerHTML=CABOSRX.map(c=>`<option value="${c[0]}"${c[0]===F.cabo?' selected':''}>${c[1]}</option>`).join('');
+  $('fMes').innerHTML='<option value="-1">Manual</option>';
+  renderFasor();
+}
+function fasorSync(D){
+  FD=D;
+  const pior=D.reduce((a,b)=>b.qcBanco>a.qcBanco?b:a,D[0]);
+  $('fMes').innerHTML='<option value="-1">Manual</option>'+D.map((r,i)=>`<option value="${i}">${r.label}</option>`).join('');
+  F.alvo=S.alvo; $('fAlvo').value=S.alvo;
+  if(F.auto){const i=D.indexOf(pior); $('fMes').value=i; aplicaMes(i,true);}
+  else renderFasor();
+}
+function aplicaMes(i,zera){
+  if(i<0){renderFasor();return;}
+  const r=FD[i]; if(!r)return;
+  F.P=r.dMax; F.fp=r.fpU; F.tipo='ind';
+  $('fP').value=F.P.toFixed(1); $('fFp').value=F.fp.toFixed(3); $('fTipo').value='ind';
+  if(zera)F.Qc=0;
+  renderFasor();
+}
+function fasorCalc(){
+  const P=Math.max(1,F.P), fp=Math.min(0.99999,Math.max(0.05,F.fp));
+  const sgn=F.tipo==='cap'?-1:1;
+  const phi1=sgn*Math.acos(fp), Q1=P*Math.tan(phi1), S1=Math.hypot(P,Q1);
+  const Qalvo=P*Math.tan(Math.acos(Math.min(0.9999,F.alvo)));
+  const Qcalvo=Q1-Qalvo;
+  const Q2=Q1-F.Qc, S2=Math.hypot(P,Q2), phi2=Math.atan2(Q2,P), fp2=Math.cos(phi2);
+  const V=F.V;
+  const I1=S1*1000/(R3*V), I2=S2*1000/(R3*V);
+  const Zb=V*V/(F.str*1000), Zt=(F.z/100)*Zb;
+  const Xt=Zt*F.xr/Math.sqrt(1+F.xr*F.xr), Rt=Xt/F.xr;
+  const c=CABOSRX.find(x=>x[0]===F.cabo)||CABOSRX[0];
+  const Rc=c[2]*F.lc/1000/F.nc, Xc=c[3]*F.lc/1000/F.nc;
+  const dv=(Q,Rr,Xx)=>(P*1000*Rr+Q*1000*Xx)/V;
+  const dvt1=dv(Q1,Rt,Xt), dvt2=dv(Q2,Rt,Xt), dvc1=dv(Q1,Rc,Xc), dvc2=dv(Q2,Rc,Xc);
+  const perda=(Sx,Rr)=>Math.pow(Sx*1000/V,2)*Rr;
+  const pd1=perda(S1,Rt)+perda(S1,Rc), pd2=perda(S2,Rt)+perda(S2,Rc);
+  return {P,fp,sgn,phi1,Q1,S1,Q2,S2,phi2,fp2,Qcalvo,Qalvo,V,I1,I2,Rt,Xt,Rc,Xc,
+    dvt1,dvt2,dvc1,dvc2,pd1,pd2,cabo:c};
+}
+function seta(x1,y1,x2,y2,c,w,dash){
+  const a=Math.atan2(y2-y1,x2-x1), L=Math.hypot(x2-x1,y2-y1);
+  if(L<2)return '';
+  const h=Math.min(11,L*0.35), b=h*0.45;
+  const xb=x2-h*Math.cos(a), yb=y2-h*Math.sin(a);
+  return `<line x1="${x1}" y1="${y1}" x2="${xb}" y2="${yb}" stroke="${c}" stroke-width="${w||2.5}"${dash?` stroke-dasharray="${dash}"`:''} stroke-linecap="round"/>`+
+    `<polygon points="${x2},${y2} ${xb-b*Math.sin(a)},${yb+b*Math.cos(a)} ${xb+b*Math.sin(a)},${yb-b*Math.cos(a)}" fill="${c}"/>`;
+}
+function arco(x0,y0,r,ang,c){
+  if(Math.abs(ang)<0.01)return '';
+  const x2=x0+r*Math.cos(-ang), y2=y0+r*Math.sin(-ang);
+  return `<path d="M ${x0+r} ${y0} A ${r} ${r} 0 0 ${ang>0?0:1} ${x2} ${y2}" fill="none" stroke="${c}" stroke-width="1.2" stroke-dasharray="3,2"/>`;
+}
+function txt(x,y,t,c,sz,anc,w){return `<text x="${x}" y="${y}" fill="${c||'#33505F'}" font-size="${sz||11}" text-anchor="${anc||'start'}"${w?` font-weight="${w}"`:''}>${t}</text>`;}
+function triangulo(el,d,mostraAntes){
+  const x0=64,y0=168,W=372,H=138;
+  const maxQ=Math.max(Math.abs(d.Q1),Math.abs(d.Q2),d.P*0.12);
+  const k=Math.min(W/d.P,H/maxQ);
+  const px=x0+d.P*k;
+  const Q=mostraAntes?d.Q2:d.Q1, phi=mostraAntes?d.phi2:d.phi1, S=mostraAntes?d.S2:d.S1;
+  const qy=y0-Q*k;
+  let g=`<line x1="20" y1="${y0}" x2="450" y2="${y0}" stroke="#DCE4EA" stroke-width="1"/>
+    <line x1="${x0}" y1="18" x2="${x0}" y2="312" stroke="#DCE4EA" stroke-width="1"/>
+    ${txt(444,y0+14,'P (kW)','#9FB3BF',10,'end')}${txt(x0+6,26,'Q (kvar)','#9FB3BF',10)}`;
+  if(mostraAntes){
+    g+=seta(x0,y0,px,y0,'#B9C8D2',1.4,'5,4')+seta(px,y0,px,y0-d.Q1*k,'#B9C8D2',1.4,'5,4')
+      +seta(x0,y0,px,y0-d.Q1*k,'#B9C8D2',1.4,'5,4');
+    g+=seta(px,y0-d.Q1*k,px,qy,'#7A4E9E',3)
+      +txt(px+9,(y0-d.Q1*k+qy)/2,`Qc ${f(F.Qc,1)} kvar`,'#7A4E9E',11,'start',600);
+  }
+  g+=arco(x0,y0,Math.min(58,d.P*k*0.42),phi,'#6B8291');
+  g+=seta(x0,y0,px,y0,'#0E7C86',3)+seta(px,y0,px,qy,'#D8952A',3)+seta(x0,y0,px,qy,'#0F1F29',3.4);
+  const lado=Q>=0?-1:1;
+  g+=txt((x0+px)/2,y0+(Q>=0?18:-9),`P = ${f(d.P,1)} kW`,'#0E7C86',11.5,'middle',600);
+  g+=txt(px+9,(y0+qy)/2+4,`Q = ${f(Math.abs(Q),1)} kvar ${Q>=0?'ind':'cap'}`,'#D8952A',11.5,'start',600);
+  g+=txt(x0+(px-x0)*0.45,y0+(qy-y0)*0.45+lado*10,`S = ${f(S,1)} kVA`,'#0F1F29',11.5,'middle',600);
+  const fpv=Math.cos(phi);
+  g+=txt(x0+Math.min(66,d.P*k*0.48),y0-(Q>=0?14:-22),`φ = ${f(Math.abs(gr(phi)),2)}°`,'#6B8291',10.5);
+  g+=txt(20,300,`FP = ${f(fpv,4)} ${Math.abs(Q)<0.05?'':(Q>0?'indutivo':'capacitivo')}`,'#0F1F29',13,'start',600);
+  $(el).innerHTML=g;
+}
+function fasoresVI(d){
+  const x0=230,y0=160,R=118;
+  const ang=a=>[x0+R*Math.cos(a),y0-R*Math.sin(a)];
+  const Imax=Math.max(d.I1,d.I2,1);
+  const p1=[x0+R*(d.I1/Imax)*Math.cos(-d.phi1),y0-R*(d.I1/Imax)*Math.sin(-d.phi1)];
+  const p2=[x0+R*(d.I2/Imax)*Math.cos(-d.phi2),y0-R*(d.I2/Imax)*Math.sin(-d.phi2)];
+  let g=`<circle cx="${x0}" cy="${y0}" r="${R}" fill="none" stroke="#EDF1F4" stroke-width="1"/>
+    <line x1="${x0-R-22}" y1="${y0}" x2="${x0+R+22}" y2="${y0}" stroke="#DCE4EA"/>
+    <line x1="${x0}" y1="${y0-R-22}" x2="${x0}" y2="${y0+R+22}" stroke="#DCE4EA"/>`;
+  g+=arco(x0,y0,52,-d.phi1,'#B3243F')+arco(x0,y0,40,-d.phi2,'#2E7D5B');
+  g+=seta(x0,y0,x0+R,y0,'#3F5EA8',3)+txt(x0+R+6,y0-8,'V ∠ 0°','#3F5EA8',11,'start',600);
+  g+=seta(x0,y0,p1[0],p1[1],'#B3243F',3);
+  g+=seta(x0,y0,p2[0],p2[1],'#2E7D5B',3);
+  g+=txt(p1[0]+6,p1[1]+(d.phi1>=0?16:-8),`I₁ ${f(d.I1,1)} A ∠ ${f(-gr(d.phi1),2)}°`,'#B3243F',10.5);
+  g+=txt(p2[0]+6,p2[1]+(d.phi2>=0?-8:16),`I₂ ${f(d.I2,1)} A ∠ ${f(-gr(d.phi2),2)}°`,'#2E7D5B',10.5);
+  g+=txt(14,300,d.phi1>0?'Corrente atrasada da tensão — carga indutiva':'Corrente adiantada da tensão — carga capacitiva','#6B8291',11);
+  g+=txt(14,318,d.phi2>0?`Após compensação: ainda indutiva, ${f(Math.abs(gr(d.phi2)),2)}° de atraso`
+    :(Math.abs(d.phi2)<0.001?'Após compensação: corrente em fase com a tensão':`Após compensação: capacitiva, ${f(Math.abs(gr(d.phi2)),2)}° de avanço`),'#6B8291',11);
+  $('svgVI').innerHTML=g;
+}
+function renderFasor(){
+  const d=fasorCalc();
+  const sl=$('fQc');
+  sl.min=Math.min(0,Math.round(d.Qcalvo*1.3)); sl.max=Math.max(10,Math.round(Math.abs(d.Q1)*1.6)); sl.value=F.Qc;
+  $('fQcPill').textContent=`Qc para FP ${f(F.alvo,2)}: ${d.Qcalvo>=0?f(d.Qcalvo,1)+' kvar capacitivos':f(-d.Qcalvo,1)+' kvar indutivos (reator)'}`;
+
+  const A=[];
+  if(d.Q2<-0.5)A.push(['a-bad',`Sobrecompensação: o reativo resultante é ${f(-d.Q2,1)} kvar capacitivos e o FP passa a ${f(d.fp2,3)} capacitivo. A REN 1.000/2021 também penaliza FP capacitivo abaixo de 0,92 entre 0h e 6h — reduza o Qc ou garanta que o banco seja automático e desligue em carga leve.`]);
+  else if(d.fp2>=F.alvo)A.push(['a-ok',`FP resultante ${f(d.fp2,4)} ${d.Q2>0?'indutivo':'capacitivo'} — alvo de ${f(F.alvo,2)} atendido com ${f(F.Qc,1)} kvar.`]);
+  else A.push(['a-warn',`FP resultante ${f(d.fp2,4)} indutivo, abaixo do alvo de ${f(F.alvo,2)}. Faltam ${f(d.Qcalvo-F.Qc,1)} kvar.`]);
+  $('fAlert').innerHTML=A.map(a=>`<div class="alert ${a[0]}">${a[1]}</div>`).join('');
+
+  const card=(l,v,u,ft,c='')=>`<div class="kpi ${c}"><div class="lab">${l}</div>
+    <div class="val">${v}${u?`<small>${u}</small>`:''}</div><div class="foot">${ft||''}</div></div>`;
+  const dvT1=d.dvt1+d.dvc1, dvT2=d.dvt2+d.dvc2;
+  $('fKpis').innerHTML=[
+    card('FP simulado',f(d.fp2,4),'',`${d.Q2>=0?'indutivo':'capacitivo'} · φ = ${f(Math.abs(gr(d.phi2)),2)}°`,
+      d.fp2>=F.alvo&&d.Q2>=0?'good':d.fp2<0.92?'bad':'warn'),
+    card('Potência aparente',f(d.S2,1),'kVA',`Antes ${f(d.S1,1)} kVA · libera ${f(d.S1-d.S2,1)} kVA`),
+    card('Corrente de linha',f(d.I2,1),'A',`Antes ${f(d.I1,1)} A · redução de ${f((1-d.I2/d.I1)*100,1)}%`),
+    card('Queda de tensão total',f(dvT2/d.V*100,2),'%',`Antes ${f(dvT1/d.V*100,2)}% · ganho de ${f(dvT1-dvT2,1)} V`),
+    card('Tensão no terminal',f(d.V-dvT2,1),'V',`Antes ${f(d.V-dvT1,1)} V`),
+    card('Perdas Joule',f(d.pd2,0),'W',`Antes ${f(d.pd1,0)} W · ${f((1-d.pd2/d.pd1)*100,1)}% menos · ${f((d.pd1-d.pd2)*F.h/1000,0)} kWh/ano`,'good')
+  ].join('');
+
+  triangulo('svgAntes',d,false);
+  triangulo('svgDepois',d,true);
+  fasoresVI(d);
+
+  const pol=(re,im,un)=>({r:`${f(re,1)} ${im>=0?'+':'−'} j${f(Math.abs(im),1)}`,p:`${f(Math.hypot(re,im),1)} ∠ ${f(gr(Math.atan2(im,re)),2)}°`,un});
+  const linhas=[
+    ['Potência aparente S',pol(d.P,d.Q1,'kVA'),pol(d.P,d.Q2,'kVA')],
+    ['Corrente de linha I',pol(d.I1*Math.cos(d.phi1),-d.I1*Math.sin(d.phi1),'A'),pol(d.I2*Math.cos(d.phi2),-d.I2*Math.sin(d.phi2),'A')]];
+  $('tblPol').querySelector('thead').innerHTML=`<tr><th style="text-align:left">Grandeza</th>
+    <th style="text-align:left">Atual — retangular</th><th style="text-align:left">Atual — polar</th>
+    <th style="text-align:left">Simulado — retangular</th><th style="text-align:left">Simulado — polar</th></tr>`;
+  $('tblPol').querySelector('tbody').innerHTML=
+    linhas.map(l=>`<tr><td style="text-align:left">${l[0]}</td>
+      <td style="text-align:left">${l[1].r} ${l[1].un}</td><td style="text-align:left">${l[1].p} ${l[1].un}</td>
+      <td style="text-align:left">${l[2].r} ${l[2].un}</td><td style="text-align:left">${l[2].p} ${l[2].un}</td></tr>`).join('')
+    +`<tr><td style="text-align:left">Potência ativa P</td><td style="text-align:left" colspan="2">${f(d.P,1)} kW</td>
+      <td style="text-align:left" colspan="2">${f(d.P,1)} kW — inalterada</td></tr>
+      <tr><td style="text-align:left">Potência reativa Q</td><td style="text-align:left" colspan="2">${f(Math.abs(d.Q1),1)} kvar ${d.Q1>=0?'indutivos':'capacitivos'}</td>
+      <td style="text-align:left" colspan="2">${f(Math.abs(d.Q2),1)} kvar ${d.Q2>=0?'indutivos':'capacitivos'}</td></tr>
+      <tr><td style="text-align:left">Reativo do banco Qc</td><td style="text-align:left" colspan="4">${f(F.Qc,1)} kvar capacitivos · ${f(0,1)} + j(−${f(F.Qc,1)}) kVA</td></tr>`;
+
+  /* perfil de tensão */
+  const lab=['Barramento de origem','Secundário do transformador','Terminal da carga'];
+  const v1=[d.V,d.V-d.dvt1,d.V-d.dvt1-d.dvc1], v2=[d.V,d.V-d.dvt2,d.V-d.dvt2-d.dvc2];
+  charts.perfil?.destroy();
+  charts.perfil=new Chart($('cPerfil'),{type:'line',data:{labels:lab,datasets:[
+    {label:'Antes da compensação',data:v1,borderColor:'#B3243F',backgroundColor:'rgba(179,36,63,.08)',borderWidth:2.5,tension:.15,pointRadius:5,fill:false},
+    {label:'Depois da compensação',data:v2,borderColor:'#2E7D5B',backgroundColor:'rgba(46,125,91,.08)',borderWidth:2.5,tension:.15,pointRadius:5,fill:false},
+    {label:'Limite adequado (0,93 pu)',data:lab.map(()=>d.V*0.93),borderColor:'#9FB3BF',borderWidth:1.4,borderDash:[6,4],pointRadius:0,fill:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10,font:{size:11,family:'Inter'},color:'#33505F'}},
+        tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${f(c.parsed.y,1)} V · ${f(c.parsed.y/d.V*100,2)}%`}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10,family:'Inter'},color:'#6B8291'}},
+        y:{grid:{color:'#EDF1F4'},title:{display:true,text:'Tensão (V)',font:{size:10,family:'Inter'},color:'#6B8291'},
+          ticks:{font:{size:10,family:'IBM Plex Mono'},color:'#6B8291'}}}}});
+  $('fPerfilOut').innerHTML=`<div class="tw" style="margin-top:12px"><table><thead>
+    <tr><th style="text-align:left">Trecho</th><th>R (Ω)</th><th>X (Ω)</th><th>ΔV antes (V)</th><th>ΔV depois (V)</th><th>Ganho (V)</th><th>Ganho (%)</th></tr></thead><tbody>
+    <tr><td style="text-align:left">Transformador ${f(F.str,0)} kVA · ${f(F.z,1)}% · X/R ${F.xr}</td><td>${f(d.Rt,5)}</td><td>${f(d.Xt,5)}</td>
+      <td>${f(d.dvt1,2)}</td><td>${f(d.dvt2,2)}</td><td>${f(d.dvt1-d.dvt2,2)}</td><td>${f((d.dvt1-d.dvt2)/d.V*100,3)}</td></tr>
+    <tr><td style="text-align:left">Alimentador ${d.cabo[1]} · ${F.nc} × ${f(F.lc,0)} m</td><td>${f(d.Rc,5)}</td><td>${f(d.Xc,5)}</td>
+      <td>${f(d.dvc1,2)}</td><td>${f(d.dvc2,2)}</td><td>${f(d.dvc1-d.dvc2,2)}</td><td>${f((d.dvc1-d.dvc2)/d.V*100,3)}</td></tr>
+    </tbody><tfoot><tr><td style="text-align:left">Total</td><td colspan="2"></td><td>${f(dvT1,2)}</td><td>${f(dvT2,2)}</td>
+      <td>${f(dvT1-dvT2,2)}</td><td>${f((dvT1-dvT2)/d.V*100,3)}</td></tr></tfoot></table></div>
+    <div class="alert ${dvT2/d.V>0.07?'a-bad':dvT2/d.V>0.05?'a-warn':'a-ok'}">Queda total de ${f(dvT2/d.V*100,2)}% após a compensação
+      contra ${f(dvT1/d.V*100,2)}% antes. A correção do fator de potência atua somente sobre a parcela X·Q da queda — o ganho de tensão
+      é consequência, não o objetivo principal da compensação.</div>`;
+  $('printheadFas').innerHTML=`<h1>Análise fasorial e simulação de compensação reativa</h1>
+    <div class="sub">${S.meta.cliente||'Instalação'} · P = ${f(d.P,1)} kW · FP ${f(d.fp,3)} ${F.tipo==='ind'?'indutivo':'capacitivo'}
+    → ${f(d.fp2,3)} com ${f(F.Qc,1)} kvar · ${f(d.V,0)} V · emitido em ${new Date().toLocaleDateString('pt-BR')}</div>`;
+}
+/* eventos da aba fasorial */
+$('fMes').onchange=e=>{F.auto=false;aplicaMes(parseInt(e.target.value,10),true);};
+[['fP','P'],['fFp','fp'],['fAlvo','alvo'],['fLc','lc'],['fZ','z'],['fStr','str'],['fH','h']].forEach(([el,k])=>
+  $(el).oninput=e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>0){F[k]=v;F.auto=false;renderFasor();}});
+$('fTipo').onchange=e=>{F.tipo=e.target.value;renderFasor();};
+$('fV').onchange=e=>{F.V=parseFloat(e.target.value);renderFasor();};
+$('fXr').onchange=e=>{F.xr=parseFloat(e.target.value);renderFasor();};
+$('fCabo').onchange=e=>{F.cabo=parseFloat(e.target.value);renderFasor();};
+$('fNc').onchange=e=>{F.nc=parseInt(e.target.value,10);renderFasor();};
+$('fQc').oninput=e=>{F.Qc=parseFloat(e.target.value);renderFasor();};
+$('fBtnAlvo').onclick=()=>{F.Qc=Math.round(fasorCalc().Qcalvo*10)/10;renderFasor();};
+$('fBtnBanco').onclick=()=>{const q=B.cells.reduce((a,c)=>a+(c.un||1)*qEf(c.q),0);F.Qc=Math.round(q*10)/10;renderFasor();};
+initFasor();
+</script>
+</body>
+</html>
