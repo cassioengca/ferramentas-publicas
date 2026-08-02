@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coordenograma Didático — Curvas IEC / IEEE (ANSI 50/51)</title>
+<style>
+  :root{
+    --bg:#0B1318;
+    --panel:#111E26;
+    --panel-2:#16262F;
+    --line:#1F3B49;
+    --line-soft:#17303B;
+    --txt:#D3E2E8;
+    --muted:#7E9AA8;
+    --dim:#4E6C7B;
+    --devA:#FFB24A;
+    --devB:#3ED8E8;
+    --cursor:#FF5F73;
+    --ok:#57D9A3;
+    --warn:#FF8A5B;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--txt);
+    font-family:var(--sans);
+    font-size:14px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{
+    border-bottom:1px solid var(--line);
+    padding:14px 20px;
+    display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;
+    background:linear-gradient(180deg,#132229,#0B1318);
+  }
+  header h1{
+    font-size:16px;font-weight:650;margin:0;letter-spacing:.02em;
+  }
+  .eyebrow{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--dim);
+  }
+  header .norm{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--dim)}
+
+  .wrap{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 372px;
+    gap:0;
+    min-height:calc(100vh - 52px);
+  }
+  .stage{padding:16px 18px 22px;min-width:0}
+  .side{
+    border-left:1px solid var(--line);
+    background:var(--panel);
+    padding:14px 16px 40px;
+    overflow-y:auto;
+    max-height:calc(100vh - 52px);
+  }
+  @media (max-width:980px){
+    .wrap{grid-template-columns:1fr}
+    .side{border-left:none;border-top:1px solid var(--line);max-height:none}
+  }
+
+  /* ---------- gráfico ---------- */
+  .chart-box{
+    position:relative;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:6px;
+  }
+  canvas{display:block;width:100%;height:520px;cursor:crosshair;touch-action:none}
+  @media (max-width:980px){canvas{height:420px}}
+
+  /* ---------- leitura ---------- */
+  .readout{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:1px;background:var(--line);border:1px solid var(--line);
+    margin-top:14px;border-radius:4px;overflow:hidden;
+  }
+  .cell{background:var(--panel);padding:9px 12px}
+  .cell .k{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  .cell .v{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:2px}
+  .cell .u{font-size:11px;color:var(--muted);font-weight:400}
+  .verdict{padding:9px 12px;background:var(--panel)}
+  .badge{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:3px;letter-spacing:.05em}
+  .b-ok{background:rgba(87,217,163,.13);color:var(--ok);border:1px solid rgba(87,217,163,.35)}
+  .b-no{background:rgba(255,138,91,.13);color:var(--warn);border:1px solid rgba(255,138,91,.35)}
+
+  /* ---------- controles ---------- */
+  .group{border-top:1px solid var(--line);padding:14px 0 4px}
+  .group:first-child{border-top:none;padding-top:2px}
+  .group > h2{
+    font-size:12px;font-weight:650;margin:0 0 10px;letter-spacing:.04em;
+    display:flex;align-items:center;gap:8px;
+  }
+  .dot{width:9px;height:3px;border-radius:2px;display:inline-block}
+  .tag{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.1em;margin-left:auto}
+
+  .ctl{margin-bottom:11px}
+  .ctl label{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:12px;color:var(--muted);margin-bottom:4px;gap:8px;
+  }
+  .ctl label b{font-family:var(--mono);font-size:12.5px;color:var(--txt);font-weight:600}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--line);border-radius:2px}
+  input[type=range]::-moz-range-track{height:3px;background:var(--line);border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:var(--txt);margin-top:-5.5px;border:none;
+  }
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--txt);border:none}
+  input[type=range].A::-webkit-slider-thumb{background:var(--devA)}
+  input[type=range].A::-moz-range-thumb{background:var(--devA)}
+  input[type=range].B::-webkit-slider-thumb{background:var(--devB)}
+  input[type=range].B::-moz-range-thumb{background:var(--devB)}
+  input[type=range].C::-webkit-slider-thumb{background:var(--cursor)}
+  input[type=range].C::-moz-range-thumb{background:var(--cursor)}
+  input[type=range]:focus-visible{outline:2px solid var(--devB);outline-offset:3px}
+
+  select{
+    width:100%;background:var(--panel-2);color:var(--txt);border:1px solid var(--line);
+    border-radius:3px;padding:6px 8px;font-family:var(--mono);font-size:12px;
+  }
+  .row{display:flex;gap:8px}
+  .row > *{flex:1;min-width:0}
+  .chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:8px 0 10px;cursor:pointer}
+  .chk input{accent-color:var(--devB);width:15px;height:15px}
+  button.preset{
+    background:var(--panel-2);border:1px solid var(--line);color:var(--muted);
+    font-family:var(--mono);font-size:11px;padding:6px 9px;border-radius:3px;cursor:pointer;
+  }
+  button.preset:hover{border-color:var(--dim);color:var(--txt)}
+
+  /* ---------- alarmes de coordenação ---------- */
+  .alerts{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+  .msg{
+    display:flex;gap:10px;align-items:flex-start;
+    border:1px solid var(--line);border-left-width:3px;border-radius:3px;
+    padding:8px 11px;font-size:12.5px;background:var(--panel);
+  }
+  .msg .ico{font-family:var(--mono);font-size:11px;letter-spacing:.08em;flex:0 0 auto;padding-top:1px}
+  .msg b{font-weight:650}
+  .msg code{font-family:var(--mono);font-size:11.5px}
+  .m-crit{border-left-color:#FF5F73;background:rgba(255,95,115,.07)}
+  .m-crit .ico,.m-crit b{color:#FF8090}
+  .m-warn{border-left-color:var(--warn);background:rgba(255,138,91,.06)}
+  .m-warn .ico,.m-warn b{color:var(--warn)}
+  .m-ok{border-left-color:var(--ok);background:rgba(87,217,163,.05)}
+  .m-ok .ico,.m-ok b{color:var(--ok)}
+  .m-info{border-left-color:var(--dim)}
+  .m-info .ico,.m-info b{color:var(--muted)}
+
+  /* ---------- painel didático ---------- */
+  .formula{
+    background:var(--panel-2);border:1px solid var(--line);border-left:2px solid var(--devA);
+    border-radius:3px;padding:10px 12px;font-family:var(--mono);font-size:12px;
+    color:var(--txt);margin-bottom:10px;overflow-x:auto;white-space:nowrap;
+  }
+  .formula .c{color:var(--muted)}
+  .note{font-size:12.2px;color:var(--muted);margin:0 0 8px}
+  .note b{color:var(--txt);font-weight:600}
+  ul.notes{margin:0;padding-left:16px;font-size:12.2px;color:var(--muted)}
+  ul.notes li{margin-bottom:5px}
+  ul.notes code{font-family:var(--mono);color:var(--devA);font-size:11.5px}
+  footer{
+    padding:12px 20px 26px;color:var(--dim);font-size:11.5px;border-top:1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="eyebrow">Coordenograma tempo × corrente</div>
+    <h1>Curvas de proteção IEC 60255 / IEEE C37.112 — funções ANSI 50 e 51</h1>
+  </div>
+  <div class="norm">eixos log-log · corrente primária (A) · tempo (s)</div>
+</header>
+
+<div class="wrap">
+  <!-- ===================== GRÁFICO ===================== -->
+  <div class="stage">
+    <div class="chart-box">
+      <canvas id="cv"></canvas>
+    </div>
+
+    <div class="readout">
+      <div class="cell">
+        <div class="k">Corrente de falta</div>
+        <div class="v"><span id="rIcc">—</span> <span class="u">A</span></div>
+      </div>
+      <div class="cell">
+        <div class="k">t · Principal (jusante)</div>
+        <div class="v" style="color:var(--devA)"><span id="rTa">—</span> <span class="u">s</span></div>
+      </div>
+      <div class="cell">
+        <div class="k">t · Retaguarda (montante)</div>
+        <div class="v" style="color:var(--devB)"><span id="rTb">—</span> <span class="u">s</span></div>
+      </div>
+      <div class="cell">
+        <div class="k">Δt de coordenação</div>
+        <div class="v"><span id="rDt">—</span> <span class="u">s</span></div>
+      </div>
+      <div class="verdict">
+        <div class="k" style="font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)">Seletividade</div>
+        <div style="margin-top:5px"><span id="rVerd" class="badge b-ok">—</span></div>
+      </div>
+    </div>
+
+    <div class="alerts" id="alerts"></div>
+
+    <div style="margin-top:14px" class="group">
+      <h2>Como ler a mudança das variáveis</h2>
+      <div class="formula" id="fmlA"></div>
+      <div class="formula" id="fmlB" style="border-left-color:var(--devB)"></div>
+      <ul class="notes" id="dyn"></ul>
+    </div>
+  </div>
+
+  <!-- ===================== CONTROLES ===================== -->
+  <div class="side">
+
+    <div class="group">
+      <h2><span class="dot" style="background:var(--devA)"></span> Dispositivo principal (jusante) <span class="tag">51 / 50</span></h2>
+
+      <div class="ctl">
+        <label>Família da curva</label>
+        <select id="famA">
+          <option value="IEC">IEC 60255-151 (inversa)</option>
+          <option value="IEEE">IEEE C37.112 (ANSI)</option>
+          <option value="DT">Tempo definido (51-DT)</option>
+        </select>
+      </div>
+      <div class="ctl" id="curvARow">
+        <label>Tipo de curva</label>
+        <select id="curvA"></select>
+      </div>
+
+      <div class="ctl">
+        <label>Pickup 51 · <span>I<sub>s</sub></span> <b><span id="vIsA"></span> A</b></label>
+        <input type="range" class="A" id="isA" min="20" max="1200" step="5">
+      </div>
+
+      <div class="ctl" id="dialARow">
+        <label><span id="dialALbl"></span> <b><span id="vDialA"></span></b></label>
+        <input type="range" class="A" id="dialA" min="0.05" max="1.5" step="0.01">
+      </div>
+
+      <div class="ctl" id="dtARow" hidden>
+        <label>Tempo definido <b><span id="vDtA"></span> s</b></label>
+        <input type="range" class="A" id="dtA" min="0.05" max="4" step="0.05">
+      </div>
+
+      <label class="chk"><input type="checkbox" id="i50A" checked> Habilitar instantânea (ANSI 50)</label>
+
+      <div class="ctl">
+        <label>Pickup 50 <b><span id="vM50A"></span> × I<sub>s</sub> = <span id="vI50A"></span> A</b></label>
+        <input type="range" class="A" id="m50A" min="2" max="25" step="0.5">
+      </div>
+      <div class="ctl">
+        <label>Tempo do 50 (próprio + intencional) <b><span id="vT50A"></span> s</b></label>
+        <input type="range" class="A" id="t50A" min="0.02" max="0.5" step="0.01">
+      </div>
+    </div>
+
+    <div class="group">
+      <h2><span class="dot" style="background:var(--devB)"></span> Retaguarda (montante) <span class="tag">51 / 50</span></h2>
+      <label class="chk"><input type="checkbox" id="onB" checked> Exibir dispositivo de retaguarda</label>
+
+      <div id="boxB">
+        <div class="ctl">
+          <label>Família da curva</label>
+          <select id="famB">
+            <option value="IEC">IEC 60255-151 (inversa)</option>
+            <option value="IEEE">IEEE C37.112 (ANSI)</option>
+            <option value="DT">Tempo definido (51-DT)</option>
+          </select>
+        </div>
+        <div class="ctl" id="curvBRow">
+          <label>Tipo de curva</label>
+          <select id="curvB"></select>
+        </div>
+        <div class="ctl">
+          <label>Pickup 51 · <span>I<sub>s</sub></span> <b><span id="vIsB"></span> A</b></label>
+          <input type="range" class="B" id="isB" min="20" max="2500" step="5">
+        </div>
+        <div class="ctl" id="dialBRow">
+          <label><span id="dialBLbl"></span> <b><span id="vDialB"></span></b></label>
+          <input type="range" class="B" id="dialB" min="0.05" max="1.5" step="0.01">
+        </div>
+        <div class="ctl" id="dtBRow" hidden>
+          <label>Tempo definido <b><span id="vDtB"></span> s</b></label>
+          <input type="range" class="B" id="dtB" min="0.05" max="4" step="0.05">
+        </div>
+        <label class="chk"><input type="checkbox" id="i50B"> Habilitar instantânea (ANSI 50)</label>
+        <div class="ctl">
+          <label>Pickup 50 <b><span id="vM50B"></span> × I<sub>s</sub> = <span id="vI50B"></span> A</b></label>
+          <input type="range" class="B" id="m50B" min="2" max="30" step="0.5">
+        </div>
+        <div class="ctl">
+          <label>Tempo do 50 <b><span id="vT50B"></span> s</b></label>
+          <input type="range" class="B" id="t50B" min="0.02" max="0.6" step="0.01">
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2><span class="dot" style="background:var(--cursor)"></span> Cursor de falta e critério</h2>
+      <div class="ctl">
+        <label>Corrente de curto-circuito <b><span id="vIcc"></span> A</b></label>
+        <input type="range" class="C" id="icc" min="0" max="1000" step="1">
+      </div>
+      <div class="ctl">
+        <label>Intervalo de coordenação (CTI) <b><span id="vCti"></span> s</b></label>
+        <input type="range" class="C" id="cti" min="0.15" max="0.6" step="0.01">
+      </div>
+      <label class="chk"><input type="checkbox" id="cmp"> Comparar famílias IEC (mesmo I<sub>s</sub> e TMS)</label>
+      <div class="row" style="margin-top:10px">
+        <button class="preset" data-p="mt">Alimentador MT 13,8 kV</button>
+        <button class="preset" data-p="tr">QGBT: geral × circuito</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<footer>
+  Ferramenta didática. As curvas seguem as formulações normalizadas IEC 60255-151 e IEEE C37.112; relés reais possuem tolerâncias,
+  tempo de reset, tempo próprio de disjuntor e limites de ajuste do fabricante. Ajustes finais exigem estudo de curto-circuito
+  (IEC 60909), curvas de dano de trafo/cabo e validação por engenheiro responsável.
+</footer>
+
+<script>
+/* ============================================================
+   CONSTANTES NORMATIVAS
+   IEC 60255-151:  t = TMS · k / [ (I/Is)^α − 1 ]
+   IEEE C37.112:   t = (TD/7) · [ A/((I/Is)^p − 1) + B ]
+   ============================================================ */
+const IEC = {
+  NI : {n:"Normalmente inversa (NI)",      k:0.14,  a:0.02},
+  MI : {n:"Muito inversa (VI)",            k:13.5,  a:1.00},
+  EI : {n:"Extremamente inversa (EI)",     k:80.0,  a:2.00},
+  LTI: {n:"Tempo longo inverso (LTI)",     k:120.0, a:1.00},
+  STI: {n:"Tempo curto inverso (STI)",     k:0.05,  a:0.04}
+};
+const IEEE = {
+  MOD: {n:"Moderately Inverse",  A:0.0515, B:0.1140, p:0.02},
+  VI : {n:"Very Inverse",        A:19.61,  B:0.4910, p:2.00},
+  EI : {n:"Extremely Inverse",   A:28.20,  B:0.1217, p:2.00},
+  STI: {n:"Short Time Inverse",  A:0.00342,B:0.00262,p:0.02}
+};
+
+const X_MIN=10, X_MAX=1e5, Y_MIN=0.01, Y_MAX=1000;
+
+/* ---------- estado ---------- */
+const A = {fam:"IEC", curv:"NI",  is:120, dial:0.15, dt:0.3, i50:true,  m50:8,  t50:0.05, color:"#FFB24A", name:"Principal"};
+const B = {fam:"IEC", curv:"MI",  is:400, dial:0.30, dt:0.6, i50:false, m50:12, t50:0.10, color:"#3ED8E8", name:"Retaguarda"};
+let showB=true, cmp=false, icc=3000, cti=0.40;
+
+/* limiar fixo de alarme de coordenação */
+const CTI_CRIT = 0.40;   // 400 ms
+let SCAN = null;         // resultado da varredura da faixa comum
+
+/* ============================================================
+   MODELO
+   ============================================================ */
+function t51(d, I){
+  const M = I/d.is;
+  if (M <= 1.0000001) return Infinity;          // abaixo do pickup: não opera
+  if (d.fam === "DT") return d.dt;
+  if (d.fam === "IEC"){ const c=IEC[d.curv]; return d.dial*c.k/(Math.pow(M,c.a)-1); }
+  const c=IEEE[d.curv]; return (d.dial/7)*(c.A/(Math.pow(M,c.p)-1)+c.B);
+}
+function tTrip(d, I){                            // curva composta 51 + 50
+  let t = t51(d,I);
+  if (d.i50 && I >= d.is*d.m50) t = Math.min(t, d.t50);
+  return t;
+}
+const dialMax = d => d.fam==="IEEE" ? 15 : 1.5;
+const dialMin = d => d.fam==="IEEE" ? 0.5 : 0.05;
+const dialStep= d => d.fam==="IEEE" ? 0.1 : 0.01;
+const dialName= d => d.fam==="IEEE" ? "Time Dial (TD)" : "Time Multiplier Setting (TMS)";
+
+/* ------------------------------------------------------------
+   VARREDURA DE COORDENAÇÃO
+   Percorre toda a faixa em que os DOIS dispositivos enxergam a
+   falta (de max(IsA,IsB) até a Icc do cursor) e localiza os
+   trechos em que Δt = t_retaguarda − t_principal < 400 ms.
+   ------------------------------------------------------------ */
+function coordScan(){
+  if(!showB) return null;
+  const i0 = Math.max(A.is, B.is)*1.02;
+  const i1 = icc;
+  if(i1 <= i0) return {empty:true, i0, i1};
+  const N=600, l0=lx(i0), l1=lx(i1);
+  let worst={dt:Infinity, I:i0}, bands=[], open=null, inv=false;
+  for(let n=0;n<=N;n++){
+    const I=Math.pow(10, l0+(l1-l0)*n/N);
+    const ta=tTrip(A,I), tb=tTrip(B,I);
+    if(!isFinite(ta)||!isFinite(tb)) continue;
+    const dt=tb-ta;
+    if(dt<worst.dt) worst={dt, I};
+    if(dt<0) inv=true;
+    if(dt<CTI_CRIT){ if(open) open.i1=I; else open={i0:I, i1:I}; }
+    else if(open){ bands.push(open); open=null; }
+  }
+  if(open) bands.push(open);
+  return {empty:false, i0, i1, worst, bands, inv};
+}
+
+/* ============================================================
+   CANVAS
+   ============================================================ */
+const cv=document.getElementById("cv"), ctx=cv.getContext("2d");
+let W=0,H=0,PL=58,PR=18,PT=16,PB=34,pw=0,ph=0;
+
+function fit(){
+  const r=cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  W=r.width; H=r.height; pw=W-PL-PR; ph=H-PT-PB;
+  draw();
+}
+const lx = v => Math.log10(v);
+const xPix = I => PL + (lx(I)-lx(X_MIN))/(lx(X_MAX)-lx(X_MIN))*pw;
+const yPix = t => PT + (lx(Y_MAX)-lx(t))/(lx(Y_MAX)-lx(Y_MIN))*ph;
+const iAt  = px => Math.pow(10, lx(X_MIN) + (px-PL)/pw*(lx(X_MAX)-lx(X_MIN)));
+
+function fmtA(v){ return v>=1000 ? (v/1000).toFixed(v>=10000?0:1)+"k" : String(Math.round(v)); }
+function fmtT(t){
+  if(!isFinite(t)) return "não opera";
+  if(t>=100) return t.toFixed(0);
+  if(t>=10)  return t.toFixed(1);
+  if(t>=1)   return t.toFixed(2);
+  return t.toFixed(3);
+}
+
+function grid(){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  // moldura
+  ctx.fillStyle="#0E1B22"; ctx.fillRect(PL,PT,pw,ph);
+  // menores
+  ctx.lineWidth=1;
+  for(let d=1; d<=5; d++){
+    for(let m=2;m<10;m++){
+      const v=m*Math.pow(10,d); if(v>X_MAX) break;
+      const x=Math.round(xPix(v))+.5;
+      ctx.strokeStyle="#152A34"; ctx.beginPath(); ctx.moveTo(x,PT); ctx.lineTo(x,PT+ph); ctx.stroke();
+    }
+  }
+  for(let d=-2; d<=3; d++){
+    for(let m=2;m<10;m++){
+      const v=m*Math.pow(10,d); if(v>Y_MAX) break;
+      const y=Math.round(yPix(v))+.5;
+      ctx.strokeStyle="#152A34"; ctx.beginPath(); ctx.moveTo(PL,y); ctx.lineTo(PL+pw,y); ctx.stroke();
+    }
+  }
+  // décadas
+  ctx.font="11px "+getComputedStyle(document.body).getPropertyValue("--mono");
+  ctx.fillStyle="#7E9AA8";
+  for(let d=1; d<=5; d++){
+    const v=Math.pow(10,d), x=Math.round(xPix(v))+.5;
+    ctx.strokeStyle="#22414F"; ctx.beginPath(); ctx.moveTo(x,PT); ctx.lineTo(x,PT+ph); ctx.stroke();
+    ctx.textAlign="center"; ctx.fillText(fmtA(v)+" A", x, PT+ph+15);
+  }
+  for(let d=-2; d<=3; d++){
+    const v=Math.pow(10,d), y=Math.round(yPix(v))+.5;
+    ctx.strokeStyle="#22414F"; ctx.beginPath(); ctx.moveTo(PL,y); ctx.lineTo(PL+pw,y); ctx.stroke();
+    ctx.textAlign="right"; ctx.fillText(v>=1?v+" s":v.toFixed(2).replace(/0+$/,"")+" s", PL-8, y+3.5);
+  }
+  ctx.strokeStyle="#2A4A5A"; ctx.strokeRect(PL+.5,PT+.5,pw,ph);
+  ctx.restore();
+}
+
+function plot(d, opts={}){
+  const {dash=null, alpha=1, color=d.color, width=2.2, noInst=false} = opts;
+  ctx.save();
+  ctx.globalAlpha=alpha; ctx.strokeStyle=color; ctx.lineWidth=width;
+  ctx.lineJoin="round"; ctx.lineCap="round";
+  if(dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  let started=false;
+  for(let px=PL; px<=PL+pw; px+=1){
+    const I=iAt(px);
+    let t = noInst ? t51(d,I) : tTrip(d,I);
+    if(!isFinite(t) || t>Y_MAX || t<Y_MIN){ started=false; continue; }
+    const py=yPix(t);
+    if(!started){ ctx.moveTo(px,py); started=true; } else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function asymptote(d){                       // linha vertical do pickup 51
+  const x=Math.round(xPix(d.is))+.5;
+  ctx.save(); ctx.setLineDash([3,4]); ctx.globalAlpha=.55;
+  ctx.strokeStyle=d.color; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.moveTo(x,PT); ctx.lineTo(x,PT+ph); ctx.stroke();
+  ctx.restore();
+}
+
+function label(d){
+  const y=yPix(Math.min(Y_MAX*0.5, Math.max(Y_MIN*2, tTrip(d, d.is*3)))) ;
+  const x=xPix(d.is*3);
+  if(x>PL+pw-60) return;
+  ctx.save();
+  ctx.font="600 11px "+getComputedStyle(document.body).getPropertyValue("--sans");
+  ctx.fillStyle=d.color; ctx.textAlign="left";
+  ctx.fillText(d.name, Math.min(x+8, PL+pw-70), Math.min(Math.max(y-8,PT+14), PT+ph-6));
+  ctx.restore();
+}
+
+function badBands(){
+  if(!SCAN || SCAN.empty || !SCAN.bands.length) return;
+  ctx.save();
+  SCAN.bands.forEach(b=>{
+    const x0=Math.max(PL, xPix(b.i0)), x1=Math.min(PL+pw, xPix(b.i1));
+    if(x1<=x0) return;
+    ctx.fillStyle="rgba(255,95,115,.09)";
+    ctx.fillRect(x0, PT, x1-x0, ph);
+    ctx.strokeStyle="rgba(255,95,115,.45)"; ctx.lineWidth=1; ctx.setLineDash([2,3]);
+    ctx.beginPath(); ctx.moveTo(x0+.5,PT); ctx.lineTo(x0+.5,PT+ph);
+    ctx.moveTo(x1-.5,PT); ctx.lineTo(x1-.5,PT+ph); ctx.stroke();
+  });
+  const x0=Math.max(PL, xPix(SCAN.bands[0].i0));
+  ctx.setLineDash([]);
+  ctx.font="10.5px "+getComputedStyle(document.body).getPropertyValue("--mono");
+  ctx.fillStyle="#FF8090"; ctx.textAlign="left";
+  ctx.fillText("Δt < 400 ms", x0+5, PT+ph-8);
+  ctx.restore();
+}
+
+function cursor(){
+  const x=Math.round(xPix(icc))+.5;
+  if(x<PL||x>PL+pw) return;
+  ctx.save();
+  ctx.strokeStyle="#FF5F73"; ctx.lineWidth=1.4; ctx.setLineDash([6,4]);
+  ctx.beginPath(); ctx.moveTo(x,PT); ctx.lineTo(x,PT+ph); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const ta=tTrip(A,icc), tb=showB?tTrip(B,icc):Infinity;
+  // faixa Δt entre as duas atuações
+  if(isFinite(ta)&&isFinite(tb)&&ta<=Y_MAX&&tb<=Y_MAX){
+    const y1=yPix(ta), y2=yPix(tb);
+    ctx.fillStyle = (tb-ta>=cti) ? "rgba(87,217,163,.16)" : "rgba(255,138,91,.16)";
+    ctx.fillRect(x-9, Math.min(y1,y2), 18, Math.abs(y2-y1));
+  }
+  [[ta,A],[tb,B]].forEach(([t,d])=>{
+    if(!isFinite(t)||t>Y_MAX||t<Y_MIN) return;
+    if(d===B && !showB) return;
+    const y=yPix(t);
+    ctx.fillStyle=d.color; ctx.beginPath(); ctx.arc(x,y,4.2,0,6.3); ctx.fill();
+    ctx.font="11px "+getComputedStyle(document.body).getPropertyValue("--mono");
+    ctx.fillStyle="#0B1318";
+    const txt=fmtT(t)+" s", w=ctx.measureText(txt).width+10;
+    const bx = (x+w+14 > PL+pw) ? x-w-10 : x+10;
+    ctx.fillStyle=d.color; ctx.fillRect(bx, y-9, w, 17);
+    ctx.fillStyle="#0B1318"; ctx.textAlign="left"; ctx.fillText(txt, bx+5, y+3.5);
+  });
+  ctx.font="11px "+getComputedStyle(document.body).getPropertyValue("--mono");
+  ctx.fillStyle="#FF5F73"; ctx.textAlign="center";
+  ctx.fillText("Icc "+fmtA(icc)+" A", x, PT+ph+27 > H-2 ? PT+ph-6 : PT+11);
+  ctx.restore();
+}
+
+function compare(){                          // sobreposição didática das famílias IEC
+  const pal={NI:"#9E86FF",MI:"#57D9A3",EI:"#FF7BC1",LTI:"#8FB3C4",STI:"#F2E14C"};
+  Object.keys(IEC).forEach(k=>{
+    const g={fam:"IEC",curv:k,is:A.is,dial:A.dial,i50:false,m50:1,t50:1};
+    plot(g,{color:pal[k],alpha:.75,width:1.4,dash:[5,3]});
+  });
+  ctx.save();
+  ctx.font="10.5px "+getComputedStyle(document.body).getPropertyValue("--mono");
+  let y=PT+12;
+  Object.keys(IEC).forEach(k=>{
+    ctx.fillStyle=pal[k];
+    ctx.fillRect(PL+pw-118, y-6, 14, 2);
+    ctx.textAlign="left";
+    ctx.fillText(k+"  α="+IEC[k].a, PL+pw-98, y-2);
+    y+=15;
+  });
+  ctx.restore();
+}
+
+function draw(){
+  SCAN = coordScan();
+  grid();
+  badBands();
+  if(cmp) compare();
+  if(showB){
+    asymptote(B);
+    if(B.i50) plot(B,{alpha:.35,width:1.2,dash:[4,3],noInst:true});
+    plot(B); label(B);
+  }
+  asymptote(A);
+  if(A.i50) plot(A,{alpha:.35,width:1.2,dash:[4,3],noInst:true});
+  plot(A); label(A);
+  cursor();
+  refreshText();
+}
+
+/* ============================================================
+   TEXTOS DINÂMICOS
+   ============================================================ */
+function fml(d){
+  const M=(icc/d.is);
+  if(d.fam==="DT") return `<span class="c">51-DT:</span> t = ${d.dt.toFixed(2)} s  <span class="c">para I > Is = ${d.is} A</span>`;
+  if(d.fam==="IEC"){
+    const c=IEC[d.curv];
+    return `<span class="c">IEC:</span> t = ${d.dial.toFixed(2)} × ${c.k} / [ (I/${d.is})<sup>${c.a}</sup> − 1 ]` +
+           `<span class="c">   →  M=${M.toFixed(2)} ⇒ t=${fmtT(t51(d,icc))} s</span>`;
+  }
+  const c=IEEE[d.curv];
+  return `<span class="c">IEEE:</span> t = (${d.dial.toFixed(1)}/7) × [ ${c.A}/((I/${d.is})<sup>${c.p}</sup> − 1) + ${c.B} ]` +
+         `<span class="c">   →  M=${M.toFixed(2)} ⇒ t=${fmtT(t51(d,icc))} s</span>`;
+}
+
+const ms = t => (t*1000).toFixed(0);
+
+function renderAlerts(){
+  const box=document.getElementById("alerts"); const L=[];
+  const put=(sev,ico,html)=>L.push(`<div class="msg m-${sev}"><span class="ico">${ico}</span><div>${html}</div></div>`);
+
+  if(!showB){
+    put("info","INFO","Dispositivo de retaguarda desativado — sem análise de coordenação.");
+    box.innerHTML=L.join(""); return;
+  }
+  if(!SCAN || SCAN.empty){
+    put("info","INFO",`Não há faixa comum de operação: a corrente de falta do cursor (<code>${fmtA(icc)} A</code>) é inferior ao maior pickup ajustado (<code>${fmtA(Math.max(A.is,B.is))} A</code>). Aumente a Icc ou reduza o pickup para avaliar a coordenação.`);
+    box.innerHTML=L.join(""); return;
+  }
+
+  const w=SCAN.worst, taW=tTrip(A,w.I);
+
+  /* --- 1. inversão de atuação --- */
+  if(SCAN.inv)
+    put("crit","FALHA",`<b>Inversão de seletividade.</b> Existe corrente na faixa analisada em que a <b>retaguarda opera antes do principal</b> — o desligamento ocorre no dispositivo errado, ampliando a área desenergizada.`);
+
+  /* --- 2. trechos com Δt < 400 ms --- */
+  SCAN.bands.slice(0,3).forEach(b=>{
+    put("crit","Δt",`<b>Margem abaixo de 400 ms</b> entre <code>${fmtA(b.i0)} A</code> e <code>${fmtA(b.i1)} A</code>. Nessa faixa a retaguarda pode atuar junto com o principal (erro de curva, tempo do disjuntor e overtravel não cobertos).`);
+  });
+  if(SCAN.bands.length>3)
+    put("crit","Δt",`Mais <b>${SCAN.bands.length-3}</b> trecho(s) com margem inferior a 400 ms na faixa analisada.`);
+
+  /* --- 3. resumo da menor margem --- */
+  if(isFinite(w.dt)){
+    if(w.dt<CTI_CRIT)
+      put("crit","MÍN",`<b>Menor margem: ${ms(w.dt)} ms</b> em <code>${fmtA(w.I)} A</code> — faltam <b>${ms(CTI_CRIT-w.dt)} ms</b> para o mínimo de 400 ms.`);
+    else
+      put("ok","OK",`Margem mínima de <b>${ms(w.dt)} ms</b> em <code>${fmtA(w.I)} A</code>: coordenação mantida em toda a faixa comum (${fmtA(SCAN.i0)} A a ${fmtA(SCAN.i1)} A).`);
+  }
+
+  /* --- 4. ação corretiva quantificada --- */
+  if(isFinite(w.dt) && w.dt<CTI_CRIT && isFinite(taW)){
+    const tb51=t51(B,w.I), need=taW+CTI_CRIT;
+    if(B.fam==="DT"){
+      put("warn","AJUSTE",`Elevar o tempo definido da retaguarda para <b>≥ ${need.toFixed(2)} s</b> restabelece os 400 ms nesse ponto.`);
+    } else if(isFinite(tb51)){
+      const nd=B.dial*need/tb51, max=dialMax(B), lbl=B.fam==="IEEE"?"TD":"TMS";
+      if(nd<=max)
+        put("warn","AJUSTE",`Elevar o <b>${lbl} da retaguarda</b> de <code>${B.dial.toFixed(2)}</code> para <code>≈ ${nd.toFixed(2)}</code> atende os 400 ms nesse ponto — verifique o impacto na curva de dano do equipamento protegido.`);
+      else
+        put("warn","AJUSTE",`O ${lbl} necessário (<code>≈ ${nd.toFixed(2)}</code>) excede o máximo do relé (<code>${max}</code>). Reveja a família da curva, o pickup ou adote seletividade lógica / zona de intertravamento.`);
+    }
+    if(B.i50 && B.is*B.m50 <= w.I)
+      put("warn","AJUSTE",`Nesse ponto a retaguarda já está na <b>unidade instantânea</b> (${fmtA(B.is*B.m50)} A, ${B.t50.toFixed(2)} s): aumentar TMS/TD não resolve — eleve o pickup do 50 da retaguarda acima da máxima falta a jusante.`);
+  }
+
+  /* --- 5. verificações estruturais --- */
+  if(B.is<=A.is)
+    put("warn","AJUSTE",`Pickup da retaguarda (<code>${B.is} A</code>) não é superior ao do principal (<code>${A.is} A</code>) — não há seletividade amperimétrica na unidade temporizada.`);
+  if(B.i50 && B.is*B.m50 <= icc)
+    put("warn","50",`A instantânea da retaguarda parte em <code>${fmtA(B.is*B.m50)} A</code>, abaixo da falta considerada (<code>${fmtA(icc)} A</code>): faltas na zona a jusante provocam trip sem retardo do dispositivo de montante.`);
+  if(cti<CTI_CRIT)
+    put("info","INFO",`Critério do estudo ajustado em ${ms(cti)} ms; os alarmes acima usam o limite fixo de <b>400 ms</b>.`);
+
+  box.innerHTML=L.join("");
+}
+
+function refreshText(){
+  const ta=tTrip(A,icc), tb=tTrip(B,icc), dt=tb-ta;
+  document.getElementById("rIcc").textContent=Math.round(icc).toLocaleString("pt-BR");
+  document.getElementById("rTa").textContent=fmtT(ta);
+  document.getElementById("rTb").textContent=showB?fmtT(tb):"—";
+  document.getElementById("rDt").textContent=(showB&&isFinite(ta)&&isFinite(tb))?fmtT(dt):"—";
+
+  const v=document.getElementById("rVerd");
+  if(!showB){ v.className="badge b-ok"; v.textContent="retaguarda desativada"; }
+  else if(!isFinite(ta)&&!isFinite(tb)){ v.className="badge b-no"; v.textContent="nenhum dispositivo enxerga a falta"; }
+  else if(!isFinite(ta)){ v.className="badge b-no"; v.textContent="principal não parte — atua a retaguarda"; }
+  else if(!isFinite(tb)){ v.className="badge b-ok"; v.textContent="só o principal atua"; }
+  else if(dt>=cti){ v.className="badge b-ok"; v.textContent="coordenado · Δt ≥ CTI"; }
+  else if(dt>0){ v.className="badge b-no"; v.textContent="margem insuficiente (Δt < CTI)"; }
+  else { v.className="badge b-no"; v.textContent="inversão: retaguarda atua antes"; }
+
+  document.getElementById("fmlA").innerHTML="<b style='color:#FFB24A'>Principal · </b>"+fml(A);
+  document.getElementById("fmlB").innerHTML= showB ? "<b style='color:#3ED8E8'>Retaguarda · </b>"+fml(B) : "<span class='c'>Retaguarda desativada</span>";
+
+  const L=[];
+  if(A.fam!=="DT"){
+    const alpha = A.fam==="IEC" ? IEC[A.curv].a : IEEE[A.curv].p;
+    L.push(`<b>α (ou p) = ${alpha}</b> define a <b>inclinação</b>: quanto maior, mais rápido o tempo cai com o aumento da corrente. Curva EI (α=2) "abre" muito no início e colapsa perto do curto — casa bem com fusíveis e trafos; NI (α=0,02) é quase plana, favorece coordenação com cargas de sobrecarga lenta.`);
+    L.push(`<b>${A.fam==="IEC"?"TMS":"TD"}</b> é apenas um fator multiplicativo: <code>desloca a curva verticalmente</code> sem alterar a forma. Use-o para ajustar o Δt de coordenação.`);
+  } else {
+    L.push(`Em <b>tempo definido</b> o tempo independe da corrente: a curva vira um degrau horizontal. Simples de coordenar, porém lento em faltas severas.`);
+  }
+  L.push(`<b>Is (pickup)</b> <code>desloca a curva horizontalmente</code> — é a assíntota vertical. Abaixo de Is o relé nunca atua; por isso Is deve ficar acima da corrente máxima de carga e abaixo da menor corrente de falta (sensibilidade).`);
+  if(A.i50) L.push(`A <b>unidade 50</b> corta a curva em ${fmtA(A.is*A.m50)} A, limitando o tempo a ${A.t50.toFixed(2)} s (traço claro = o que a 51 faria sozinha). Ajustar o 50 abaixo do Icc no fim da zona seguinte destrói a seletividade.`);
+  else L.push(`Sem a <b>unidade 50</b>, faltas próximas ao barramento dependem só da 51 — tempo maior e mais energia passante (I²t) no equipamento.`);
+  L.push(`O critério de seletividade é <code>t_retaguarda − t_principal ≥ CTI</code> avaliado na <b>maior corrente de falta comum</b> aos dois dispositivos (CTI típico 0,20–0,40 s para relés digitais, incluindo erro de curva, tempo do disjuntor e margem).`);
+  document.getElementById("dyn").innerHTML=L.map(s=>"<li>"+s+"</li>").join("");
+  renderAlerts();
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+const $=id=>document.getElementById(id);
+
+function fillCurves(sel, d){
+  const src = d.fam==="IEC"?IEC:IEEE;
+  sel.innerHTML="";
+  Object.keys(src).forEach(k=>{
+    const o=document.createElement("option");
+    o.value=k;
+    o.textContent = d.fam==="IEC" ? `${src[k].n} — k=${src[k].k}, α=${src[k].a}`
+                                  : `${src[k].n} — p=${src[k].p}`;
+    sel.appendChild(o);
+  });
+  if(!src[d.curv]) d.curv=Object.keys(src)[0];
+  sel.value=d.curv;
+}
+
+function syncDial(d, slider, lbl, val){
+  slider.min=dialMin(d); slider.max=dialMax(d); slider.step=dialStep(d);
+  if(d.fam==="IEEE" && d.dial<0.5) d.dial=3;
+  if(d.fam==="IEC"  && d.dial>1.5) d.dial=0.2;
+  slider.value=d.dial; lbl.textContent=dialName(d); val.textContent=d.dial.toFixed(2);
+}
+
+function sync(){
+  // A
+  $("famA").value=A.fam; fillCurves($("curvA"),A);
+  $("curvARow").hidden = A.fam==="DT";
+  $("dialARow").hidden = A.fam==="DT";
+  $("dtARow").hidden   = A.fam!=="DT";
+  $("isA").value=A.is;  $("vIsA").textContent=A.is;
+  syncDial(A,$("dialA"),$("dialALbl"),$("vDialA"));
+  $("dtA").value=A.dt;  $("vDtA").textContent=A.dt.toFixed(2);
+  $("i50A").checked=A.i50; $("m50A").value=A.m50; $("t50A").value=A.t50;
+  $("vM50A").textContent=A.m50.toFixed(1); $("vI50A").textContent=Math.round(A.is*A.m50);
+  $("vT50A").textContent=A.t50.toFixed(2);
+  // B
+  $("onB").checked=showB; $("boxB").style.opacity=showB?1:.4; $("boxB").style.pointerEvents=showB?"auto":"none";
+  $("famB").value=B.fam; fillCurves($("curvB"),B);
+  $("curvBRow").hidden = B.fam==="DT";
+  $("dialBRow").hidden = B.fam==="DT";
+  $("dtBRow").hidden   = B.fam!=="DT";
+  $("isB").value=B.is;  $("vIsB").textContent=B.is;
+  syncDial(B,$("dialB"),$("dialBLbl"),$("vDialB"));
+  $("dtB").value=B.dt;  $("vDtB").textContent=B.dt.toFixed(2);
+  $("i50B").checked=B.i50; $("m50B").value=B.m50; $("t50B").value=B.t50;
+  $("vM50B").textContent=B.m50.toFixed(1); $("vI50B").textContent=Math.round(B.is*B.m50);
+  $("vT50B").textContent=B.t50.toFixed(2);
+  // cursor
+  $("vIcc").textContent=Math.round(icc).toLocaleString("pt-BR");
+  $("icc").value = Math.round((lx(icc)-lx(100))/(lx(5e4)-lx(100))*1000);
+  $("vCti").textContent=cti.toFixed(2);
+  $("cmp").checked=cmp;
+  draw();
+}
+
+function bind(dev, s){
+  $("fam"+s).onchange=e=>{ dev.fam=e.target.value; sync(); };
+  $("curv"+s).onchange=e=>{ dev.curv=e.target.value; sync(); };
+  $("is"+s).oninput=e=>{ dev.is=+e.target.value; sync(); };
+  $("dial"+s).oninput=e=>{ dev.dial=+e.target.value; sync(); };
+  $("dt"+s).oninput=e=>{ dev.dt=+e.target.value; sync(); };
+  $("i50"+s).onchange=e=>{ dev.i50=e.target.checked; sync(); };
+  $("m50"+s).oninput=e=>{ dev.m50=+e.target.value; sync(); };
+  $("t50"+s).oninput=e=>{ dev.t50=+e.target.value; sync(); };
+}
+bind(A,"A"); bind(B,"B");
+$("onB").onchange=e=>{ showB=e.target.checked; sync(); };
+$("cmp").onchange=e=>{ cmp=e.target.checked; sync(); };
+$("cti").oninput=e=>{ cti=+e.target.value; sync(); };
+$("icc").oninput=e=>{
+  const f=+e.target.value/1000;
+  icc=Math.pow(10, lx(100)+f*(lx(5e4)-lx(100)));
+  sync();
+};
+
+/* arrastar o cursor sobre o gráfico */
+function pointer(ev){
+  const r=cv.getBoundingClientRect();
+  const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+  icc=Math.min(X_MAX, Math.max(X_MIN, iAt(px)));
+  sync();
+}
+let drag=false;
+cv.addEventListener("pointerdown",e=>{drag=true;cv.setPointerCapture(e.pointerId);pointer(e);});
+cv.addEventListener("pointermove",e=>{ if(drag) pointer(e); });
+cv.addEventListener("pointerup",()=>drag=false);
+
+/* presets */
+document.querySelectorAll("button.preset").forEach(b=>{
+  b.onclick=()=>{
+    if(b.dataset.p==="mt"){
+      Object.assign(A,{fam:"IEC",curv:"NI",is:120,dial:0.15,i50:true,m50:10,t50:0.05});
+      Object.assign(B,{fam:"IEC",curv:"NI",is:300,dial:0.30,i50:false,m50:14,t50:0.10});
+      showB=true; icc=4000; cti=0.40;
+    } else {
+      Object.assign(A,{fam:"IEEE",curv:"VI",is:250,dial:1.5,i50:true,m50:8,t50:0.05});
+      Object.assign(B,{fam:"IEC",curv:"NI",is:700,dial:0.25,i50:true,m50:12,t50:0.15});
+      showB=true; icc=12000; cti=0.40;
+    }
+    sync();
+  };
+});
+
+new ResizeObserver(fit).observe(cv.parentElement);
+window.addEventListener("resize",fit);
+fit(); sync();
+</script>
+</body>
+</html>
